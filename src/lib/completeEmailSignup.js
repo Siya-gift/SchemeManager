@@ -67,6 +67,8 @@ export function schemeSelected(
 ) {
   setSchemeSelectedState(idx);
   setSelectedSchemeName(schemeName);
+  localStorage.setItem("selected-scheme", JSON.stringify(idx));
+  localStorage.setItem("selected-scheme-name", JSON.stringify(schemeName));
 }
 
 export function completeUserSignup(

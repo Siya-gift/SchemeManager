@@ -50,6 +50,7 @@ import {
   completeEmailSignup,
   schemeSelected as selectScheme,
 } from "./lib/completeEmailSignup.js";
+import { useLocalStorage } from "./components/LocalStorage.jsx";
 
 // gsap
 gsap.registerPlugin(Draggable);
@@ -128,7 +129,7 @@ function App() {
   }, []);
 
   //props declared
-  const [schemeSelectedState, setSchemeSelectedState] = useState(0);
+  const [schemeSelectedState, setSchemeSelectedState] = useLocalStorage("selected-scheme",0);
   const [selectedMonth, setSelectedMonth] = useState("All Expenses (Year)");
   const [selectedCat, setSelectedCat] = useState("All Categories");
 
@@ -345,9 +346,9 @@ function App() {
   const [schemes, setSchemes] = useState([]);
   const dash_schemes = schemes;
   const [newExpenses, setExpenses] = useState(() => expenses);
-  // Initialize with the first scheme's name or an empty string if no schemes exist
-  const [selectedSchemeName, setSelectedSchemeName] = useState(
-    schemes[0]?.scheme || "",
+  const [selectedSchemeName, setSelectedSchemeName] = useLocalStorage(
+    "selected-scheme-name",
+    "",
   );
   const [members, setMembers] = useState(() => allMembers);
 
@@ -1715,10 +1716,43 @@ function App() {
           console.error("Error fetching table data:", error);
         } else {
           const fetchedSchemes = data || [];
-          setSchemes(fetchedSchemes.map(mapSchemeForApp));
+          const mappedSchemes = fetchedSchemes.map(mapSchemeForApp);
+          setSchemes(mappedSchemes);
+
+          let savedSchemeName = "";
+          let savedSchemeIndex = 0;
+          try {
+            savedSchemeName =
+              JSON.parse(localStorage.getItem("selected-scheme-name")) || "";
+            savedSchemeIndex = JSON.parse(
+              localStorage.getItem("selected-scheme"),
+            );
+          } catch {
+            savedSchemeName = "";
+            savedSchemeIndex = 0;
+          }
+
+          const restoredIndex = savedSchemeName
+            ? mappedSchemes.findIndex(
+                (scheme) => scheme.scheme === savedSchemeName,
+              )
+            : -1;
+          const fallbackIndex =
+            Number.isInteger(savedSchemeIndex) &&
+            savedSchemeIndex >= 0 &&
+            savedSchemeIndex < mappedSchemes.length
+              ? savedSchemeIndex
+              : 0;
+          const nextIndex =
+            restoredIndex >= 0
+              ? restoredIndex
+              : mappedSchemes.length > 0
+                ? fallbackIndex
+                : -1;
+
           schemeSelected(
-            fetchedSchemes.length > 0 ? 0 : -1,
-            fetchedSchemes[0]?.scheme || "",
+            nextIndex,
+            mappedSchemes[nextIndex]?.scheme || "",
           );
         }
 
@@ -1902,7 +1936,9 @@ function App() {
       if (activeAuthUserId.current !== nextUserId) {
         activeAuthUserId.current = nextUserId;
         setSchemes([]);
-        schemeSelected(-1, "");
+        if (nextUserId == null) {
+          schemeSelected(-1, "");
+        }
       }
       setUser(nextUser);
     };
