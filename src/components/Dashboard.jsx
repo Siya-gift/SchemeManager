@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Overlayer from "./Overlayer";
 import Notifications from "./Notifications";
 import { supabase } from "../lib/supabaseClient";
@@ -6,6 +6,9 @@ import toast from "react-hot-toast";
 import CardSkeleton from "../Skeletons/CardSkeleton";
 import Skeleton, { SkeletonTheme } from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import { CustomEase } from "gsap/CustomEase";
 
 function Dashboard({
   schemeLoadBtn,
@@ -112,7 +115,7 @@ function Dashboard({
               <span className="font-medium text-slate-800">
                 in-flow expenses
               </span>
-              )—in simple terms, the actual money you keep.
+              ) in simple terms, the actual money you keep.
             </p>
           </div>
 
@@ -238,6 +241,66 @@ function Dashboard({
     schemes.filter((s) => s.scheme === selectedSchemeName)[0]?.date,
   );
 
+  //animations
+  const balanceRef = useRef(null);
+  const prevBalanceRef = useRef(0);
+  const [displayCount, setDisplayCount] = useState(0);
+  const memberCountRef = useRef(null);
+
+  const calculatedBalance =
+    Number(TotalCollectionsMinusMonthlyExpenses || 0) +
+    Number(
+      schemes.find((s) => s.scheme === selectedSchemeName)?.startingBal || 0,
+    );
+
+  useGSAP(() => {
+    const counter = { value: prevBalanceRef.current };
+
+    gsap.to(counter, {
+      value: calculatedBalance,
+      duration: 2.5,
+      ease: CustomEase.create("custom", "M0,0 C0.05,0.9 0.1,1 1,1"),
+      onUpdate: () => {
+        if (!balanceRef.current) return;
+        balanceRef.current.textContent = counter.value.toLocaleString("en-ZA", {
+          currency: "ZAR",
+          style: "currency",
+        });
+      },
+      onComplete: () => {
+        prevBalanceRef.current = calculatedBalance;
+      },
+    });
+  }, [calculatedBalance]);
+
+  useEffect(() => {
+    const target = filteredMembers.length;
+    if (displayCount === target || !memberCountRef.current) return;
+
+    const step = target > displayCount ? 1 : -1;
+    const diff = Math.abs(target - displayCount);
+    const duration = Math.max(0.06, Math.min(0.25, 0.6 / diff));
+
+    const tween = gsap.to(memberCountRef.current, {
+      y: step > 0 ? -12 : 12,
+      opacity: 0,
+      duration: duration / 2 ,
+      delay: .4,
+      ease: "power2.in",
+      onComplete: () => {
+        setDisplayCount((prev) => prev + step);
+
+        gsap.fromTo(
+          memberCountRef.current,
+          { y: step > 0 ? 12 : -12, opacity: 0 },
+          { y: 0, opacity: 1, duration: duration / 2, ease: "power2.out" },
+        );
+      },
+    });
+
+    return () => tween.kill();
+  }, [displayCount, filteredMembers.length]); 
+
   // 2. Render a loading state or your mapped list
   // if (loading) {
   //   return <div className="text-white text-sm">Loading schemes...</div>;
@@ -271,8 +334,10 @@ function Dashboard({
             </h3>
           </div>
           <div className="flex md:justify-end gap-6 md:w-full">
-            <div className="flex items-center gap-1.5 flex-row text-white/80">
-              <p className="text-sm">{filteredMembers.length}</p>
+            <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
+              <p ref={memberCountRef} className="text-sm inline-block">
+                {displayCount}
+              </p>
               <i className="fa-solid fa-users"></i>
             </div>
 
@@ -352,14 +417,11 @@ function Dashboard({
           </h2>
 
           <div className="mt-4 w-full overflow-visible">
-            <h1 className="text-white text-[clamp(1.25rem,5vw,2.5rem)] md:text-[2vw] font-bold leading-none whitespace-nowrap block">
-              {(
-                Number(TotalCollectionsMinusMonthlyExpenses) +
-                Number(
-                  schemes.find((s) => s.scheme === selectedSchemeName)
-                    ?.startingBal || 0,
-                )
-              ).toLocaleString("en-ZA", {
+            <h1
+              ref={balanceRef}
+              className="text-white text-[clamp(1.25rem,5vw,2.5rem)] md:text-[2vw] font-bold leading-none whitespace-nowrap block tabular-nums"
+            >
+              {prevBalanceRef.current.toLocaleString("en-ZA", {
                 currency: "ZAR",
                 style: "currency",
               })}

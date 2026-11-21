@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import Calendar from "react-calendar";
 import "react-calendar/dist/Calendar.css";
 import { Draggable } from "gsap/Draggable";
+import { CustomEase } from "gsap/CustomEase";
 import crustBg from "./images/bg.png";
 import {
   BrowserRouter,
@@ -54,6 +55,7 @@ import { useLocalStorage } from "./components/LocalStorage.jsx";
 
 // gsap
 gsap.registerPlugin(Draggable);
+gsap.registerPlugin(CustomEase);
 
 function PasswordRecoveryRedirect() {
   const navigate = useNavigate();
@@ -129,7 +131,10 @@ function App() {
   }, []);
 
   //props declared
-  const [schemeSelectedState, setSchemeSelectedState] = useLocalStorage("selected-scheme",0);
+  const [schemeSelectedState, setSchemeSelectedState] = useLocalStorage(
+    "selected-scheme",
+    0,
+  );
   const [selectedMonth, setSelectedMonth] = useState("All Expenses (Year)");
   const [selectedCat, setSelectedCat] = useState("All Categories");
 
@@ -351,7 +356,7 @@ function App() {
     "",
   );
   const [members, setMembers] = useState(() => allMembers);
-
+  const member_users = members;
   const [searchState, setSearchState] = useState("");
   const [payingMember, setPayingMember] = useState(null);
   const [newMember, setNewMember] = useState("");
@@ -382,9 +387,12 @@ function App() {
   });
 
   const filteredMembers = members.filter((member) => {
+    const memberSchemeName = member.schemeName ?? member.scheme_name;
+    const memberName = member.memberName ?? member.user_name ?? "";
+
     return (
-      member.schemeName === selectedSchemeName &&
-      member.memberName.toLowerCase().includes(searchState.toLowerCase())
+      memberSchemeName === selectedSchemeName &&
+      memberName.toLowerCase().includes(searchState.toLowerCase())
     );
   });
 
@@ -696,11 +704,13 @@ function App() {
     </div>`;
   };
 
-  const saveMember = (e) => {
+  const saveMember = async (e) => {
     e.preventDefault();
 
     const existingNamesSet = new Set(
-      members.map((m) => m.memberName.trim().toLowerCase()),
+      members
+        .map((member) => member.memberName?.trim().toLowerCase())
+        .filter(Boolean),
     );
 
     const dynamicInputs = document.querySelectorAll(".member-name-input");
@@ -712,142 +722,159 @@ function App() {
       );
 
     const membersToAdd = [];
-
     const currentDate = new Date().toISOString().split("T")[0];
-
     const currentYear = currentDate.split("-")[0];
-
     const mainMemberName = newMember.trim();
-
-    // ==================================================
-    // MAIN MEMBER
-    // ==================================================
 
     if (mainMemberName && !existingNamesSet.has(mainMemberName.toLowerCase())) {
       membersToAdd.push({
-        id: `new-${Date.now()}-${Math.random()}`,
         memberName: mainMemberName,
-        totPaid: 0,
-        status: "Pending",
-        schemeName: selectedSchemeName,
         joinedDate: currentDate,
-        transactions: [
-          {
-            amount: 0,
-            method: paymentMethod,
-            date: currentDate,
-          },
-        ],
+        schemeName: selectedSchemeName,
+        totPaid: 0,
+        status: "Arrears",
+        transactions: [],
       });
 
       existingNamesSet.add(mainMemberName.toLowerCase());
     }
 
-    // ==================================================
-    // DYNAMIC MEMBERS
-    // ==================================================
-
-    let transactionsIdx = 0;
-
-    dynamicNames.forEach((name, idx) => {
+    dynamicNames.forEach((name) => {
       const lowerName = name.toLowerCase();
-      transactionsIdx = idx;
 
       if (!existingNamesSet.has(lowerName)) {
         membersToAdd.push({
-          id: `dynamic-${Date.now()}-${idx}-${Math.random()}`,
           memberName: name,
-          totPaid: 0,
-          status: "Pending",
-          schemeName: selectedSchemeName,
           joinedDate: currentDate,
-          transactions: [
-            {
-              amount: 0,
-              method: paymentMethod,
-              date: currentDate,
-            },
-          ],
+          schemeName: selectedSchemeName,
+          totPaid: 0,
+          status: "Arrears",
+          transactions: [],
         });
 
         existingNamesSet.add(lowerName);
       }
     });
 
-    // ==================================================
-    // UPDATE LATEST TRANSACTIONS
-    // ==================================================
-    setLatestTransactions((prevTransactions) => [
-      {
-        occuredPeriod: new Date().toLocaleString("en-US", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        }),
-        memberName: `${membersToAdd.map((m) => m.memberName).join(", ") || mainMemberName || "N/A"}`,
-        transactionScheme: selectedSchemeName,
-        date: new Date(currentDate).toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        description: `${membersToAdd.length === 1 ? "New Member" : "New Members"} Added`,
-        amount: "",
-        joinedDate: `${membersToAdd.map((m) => m.joinedDate).join(", ") || currentDate}`,
-        method: "",
-      },
-      ...prevTransactions,
-    ]);
-
-    // Nothing new to add
     if (membersToAdd.length === 0) {
-      toast.error("Nothing to save", { className: "notifier_bg" });
+      toast.error("Nothing to save");
       return;
     }
 
-    // ==================================================
-    // UPDATE MEMBERS
-    // ==================================================
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
 
-    setMembers((prev) => [...prev, ...membersToAdd]);
+      if (userError || !user) {
+        console.error("Not logged in or error getting user:", userError);
+        toast.error("Sign in to add members.");
+        return;
+      }
 
-    // ==================================================
-    // UPDATE ACCORDION DATA
-    // ==================================================
+      if (!selectedSchemeName) {
+        toast.error("Select a scheme before adding members.");
+        return;
+      }
 
-    setAccordionData((prev) => {
-      const newHistory = membersToAdd.map((newMember) => ({
-        userName: newMember.memberName,
-        year: currentYear,
-        yearHistory: [],
+      const selectedScheme = schemes.find(
+        (scheme) => scheme.scheme === selectedSchemeName,
+      );
+      const schemeMonthlyContribution =
+        Number(
+          selectedScheme?.monthly_contribution ??
+            selectedScheme?.monthlyContribution,
+        ) || 0;
+
+      const dbMembers = membersToAdd.map((member) => ({
+        user_name: member.memberName,
+        joined_date: member.joinedDate,
+        type: "Scheme Member",
+        profile_picture: "",
+        scheme_name: member.schemeName,
+        scheme_Monthly_contribution: Number(schemeMonthlyContribution).toFixed(
+          2,
+        ),
+        member_id: user.id,
       }));
 
-      return [...prev, ...newHistory];
-    });
+      const { data, error } = await supabase
+        .from("Users")
+        .insert(dbMembers)
+        .select();
 
-    // ==================================================
-    // RESET FORM
-    // ==================================================
+      if (error) {
+        toast.error(error.message || "Could not save members.");
+        return;
+      }
 
-    setNewMember("");
-    setIsAddMember(false);
+      const savedMembers = (data || []).map((savedMember, index) => ({
+        id: savedMember.id,
+        memberName: savedMember.member_name || membersToAdd[index].memberName,
+        joinedDate: savedMember.joined_date || membersToAdd[index].joinedDate,
+        schemeName: savedMember.scheme_name || selectedSchemeName,
+        totPaid: 0,
+        status: "Arrears",
+        transactions: [],
+      }));
 
-    // Clear dynamic inputs
-    dynamicInputs.forEach((input) => {
-      input.value = "";
-    });
+      setMembers((prev) => [...prev, ...savedMembers]);
 
-    const membersContainer = document.getElementById("AddMoreMembers");
+      setLatestTransactions((prevTransactions) => [
+        {
+          occuredPeriod: new Date().toLocaleString("en-US", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          }),
+          memberName: savedMembers
+            .map((member) => member.memberName)
+            .join(", "),
+          transactionScheme: selectedSchemeName,
+          date: new Date(currentDate).toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          description:
+            savedMembers.length === 1 ? "New Member" : "New Members Added",
+          amount: "",
+          joinedDate: currentDate,
+          method: "",
+        },
+        ...prevTransactions,
+      ]);
 
-    if (membersContainer) {
-      membersContainer.innerHTML = "";
+      setAccordionData((prev) => [
+        ...prev,
+        ...savedMembers.map((member) => ({
+          userName: member.memberName,
+          year: currentYear,
+          yearHistory: [],
+        })),
+      ]);
+
+      setNewMember("");
+      setIsAddMember(false);
+
+      dynamicInputs.forEach((input) => {
+        input.value = "";
+      });
+
+      const membersContainer = document.getElementById("AddMoreMembers");
+      if (membersContainer) {
+        membersContainer.innerHTML = "";
+      }
+
+      toast.success("Saved successfully", { className: "notifier_bg" });
+    } catch (error) {
+      console.error("Could not save members:", error);
+      toast.error("Could not save members. Please try again.");
     }
-
-    //notify success
-    toast.success("Saved successfully", { className: "notifier_bg" });
   };
 
   const updateMember = (edtID, edtNm) => {
@@ -1468,7 +1495,8 @@ function App() {
 
   const saveScheme = async () => {
     if (isSavingScheme.current) return;
-    if (!newScheme.trim()) {
+    const schemeName = newScheme.trim();
+    if (!schemeName) {
       toast.error("Fill in the scheme name field");
       return;
     }
@@ -1487,6 +1515,100 @@ function App() {
 
       if (userError || !user) {
         console.error("Not logged in or error getting user:", userError);
+        toast.error("Sign in to create a scheme.");
+        return;
+      }
+
+      const schemeSearchPattern = schemeName.replace(/[\\%_]/g, "\\$&");
+      const { data: existingScheme, error: existingSchemeError } =
+        await supabase
+          .from("members_schemes")
+          .select("*")
+          .ilike("scheme", schemeSearchPattern)
+          .limit(1)
+          .maybeSingle();
+
+      if (existingSchemeError) {
+        throw existingSchemeError;
+      }
+
+      if (existingScheme) {
+        const currentYear = new Date().getFullYear();
+        const cleanName = schemeName.trim();
+
+        // Avoid appending the year twice if the user already typed it
+        const yearSuggestion = cleanName.endsWith(String(currentYear))
+          ? `${cleanName} Club`
+          : `${cleanName} ${currentYear}`;
+
+        const suggestions = [
+          yearSuggestion,
+          `${cleanName} 2`,
+          `${cleanName} Pro`,
+        ];
+
+        toast.error(
+          (t) => (
+            <div className="flex flex-col gap-2 font-[Poppins,sans-serif]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[13.5px] font-semibold tracking-tight text-white">
+                    Scheme name unavailable
+                  </p>
+                  <p className="text-xs text-white/65 mt-0.5">
+                    <span className="text-rose-300/90 font-medium">
+                      "{cleanName}"
+                    </span>{" "}
+                    is already in use. Pick a quick alternative:
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toast.dismiss(t.id)}
+                  aria-label="Dismiss notification"
+                  className="text-white/40 hover:text-white/80 text-xs leading-none px-1 py-0.5 rounded transition"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setNewScheme(suggestion);
+                      toast.dismiss(t.id);
+                    }}
+                    className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/[0.07] hover:bg-white/15 active:scale-[0.98] text-white/90 border border-white/10 hover:border-white/25 cursor-pointer transition"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ),
+          {
+            id: "duplicate-scheme-error",
+            duration: 7000,
+            style: {
+              background: "rgba(18, 18, 23, 0.88)",
+              backdropFilter: "blur(14px)",
+              WebkitBackdropFilter: "blur(14px)",
+              color: "rgba(255, 255, 255, 0.92)",
+              border: "1px solid rgba(244, 63, 94, 0.35)",
+              boxShadow: "0 12px 32px -8px rgba(0, 0, 0, 0.65)",
+              borderRadius: "12px",
+              padding: "12px 14px",
+              maxWidth: "380px",
+            },
+            iconTheme: {
+              primary: "#fb7185",
+              secondary: "#18181b",
+            },
+          },
+        );
         return;
       }
 
@@ -1497,7 +1619,7 @@ function App() {
       });
 
       const schemeToAdd = {
-        scheme: newScheme.trim(),
+        scheme: schemeName,
         monthly_contribution: Number(newSchemeAmount),
         starting_bal: Number(newSchemeStartingBal) || 0,
         starting_bal_date: startingBalDateText,
@@ -1511,13 +1633,21 @@ function App() {
         .select();
 
       if (error) {
-        toast.error("Error saving scheme to Supabase:", error);
+        if (error.code === "23505") {
+          toast.error("Scheme name is already taken. Choose a unique name.");
+          return;
+        }
+        console.error("Error saving scheme to Supabase:", error);
+        toast.error(error.message || "Could not save scheme.");
         return;
       } else {
         toast.success(
           (t) => (
             <div className="flex items-center justify-between gap-3">
-              <span>Scheme {newScheme.trim()} has been Created! You can now start adding members.</span>
+              <span>
+                Scheme {schemeName} has been Created! You can now start adding
+                members.
+              </span>
               <button
                 onClick={() => toast.dismiss(t.id)}
                 className="text-gray-400 hover:text-gray-600 font-bold"
@@ -1547,9 +1677,12 @@ function App() {
       setNewSchemeDate(new Date().getMonth());
       setNewSchemeYear(new Date().getFullYear());
       setAddSchemeModal(false);
-      setSchemeLoadBtn(false);
+    } catch (error) {
+      console.error("Could not save scheme:", error);
+      toast.error(error.message || "Could not save scheme. Please try again.");
     } finally {
       isSavingScheme.current = false;
+      setSchemeLoadBtn(false);
     }
   };
 
@@ -1750,10 +1883,7 @@ function App() {
                 ? fallbackIndex
                 : -1;
 
-          schemeSelected(
-            nextIndex,
-            mappedSchemes[nextIndex]?.scheme || "",
-          );
+          schemeSelected(nextIndex, mappedSchemes[nextIndex]?.scheme || "");
         }
 
         if (!isActive) return;
@@ -1926,6 +2056,7 @@ function App() {
     totalSpentForRefundsAndCredits,
     totalTransactionsForRefundsAndCredits,
     dash_schemes,
+    member_users,
   };
 
   useEffect(() => {

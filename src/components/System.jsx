@@ -133,7 +133,8 @@ function System({ dashboardProps }) {
     topCategoryPercentage,
     totalSpentForRefundsAndCredits,
     totalTransactionsForRefundsAndCredits,
-    dash_schemes
+    dash_schemes,
+    member_users
   } = dashboardProps;
 
   const tabContentRef = useRef(null);
@@ -199,11 +200,11 @@ function System({ dashboardProps }) {
         <SchemeMembers toggleState={toggleState} toggleMobileState={toggleMobileState} openCalender={openCalender}
           isAddSchemeModal={isAddSchemeModal} setAddSchemeModal={setAddSchemeModal} newScheme={newScheme} setNewScheme={setNewScheme} newSchemeAmount={newSchemeAmount} setNewSchemeAmount={setNewSchemeAmount}
           handleSchemeNameInputChange={handleSchemeNameInputChange} handleSchemeAmountInputChange={handleSchemeAmountInputChange} handleSchemeStartingBalInputChange={handleSchemeStartingBalInputChange}
-          handleSchemeDateInputChange={handleSchemeDateInputChange} handleSchemeYearInputChange={handleSchemeYearInputChange} newSchemeStartingBal={newSchemeStartingBal} setNewSchemeStartingBal={setNewSchemeStartingBal} schemeLoadBtn={schemeLoadBtn}
-          newSchemeDate={newSchemeDate} setNewSchemeDate={setNewSchemeDate} newSchemeYear={newSchemeYear} setNewSchemeYear={setNewSchemeYear} saveScheme={saveScheme}
+          handleSchemeDateInputChange={handleSchemeDateInputChange} handleSchemeYearInputChange={handleSchemeYearInputChange} newSchemeStartingBal={newSchemeStartingBal} setNewSchemeStartingBal={setNewSchemeStartingBal} schemeLoadBtn={schemeLoadBtn} member_users={member_users}
+          newSchemeDate={newSchemeDate} setNewSchemeDate={setNewSchemeDate} newSchemeYear={newSchemeYear} setNewSchemeYear={setNewSchemeYear} saveScheme={saveScheme} setMembers={setMembers}
           formattedDate={formattedDate} schemes={schemes} updateScheme={updateScheme} deleteScheme={deleteScheme} schemeSelected={schemeSelected} schemeSelectedState={schemeSelectedState}
           setSchemeSelectedState={setSchemeSelectedState} selectedSchemeName={selectedSchemeName} allMembers={allMembers} handleConfirmPayment={handleConfirmPayment}
-          totalSchemeYearlyContribution={totalSchemeYearlyContribution} filteredMembers={filteredMembers} members={members} setMembers={setMembers} searchState={searchState}
+          totalSchemeYearlyContribution={totalSchemeYearlyContribution} filteredMembers={filteredMembers} members={members} searchState={searchState}
           setSearchState={setSearchState} payingMember={payingMember} setPayingMember={setPayingMember} accordionData={accordionData} setAccordionData={setAccordionData}
           saveMember={saveMember} addMore={addMore} newMember={newMember} setNewMember={setNewMember} isAddMember={isAddMember} setIsAddMember={setIsAddMember} setPaymentMethod={setPaymentMethod}
           getMemberStatus={getMemberStatus} toast={toast} setLatestTransactions={setLatestTransactions} updateMember={updateMember} isEditMember={isEditMember} setIsEditMember={setIsEditMember} dash_schemes={dash_schemes}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import MemberAccountStatement from "../invoice/MemberAccountStatement";
 import Notifications from "./Notifications";
+import { supabase } from "../lib/supabaseClient";
 
 function SchemeMembers({
   schemeLoadBtn,
@@ -17,6 +18,7 @@ function SchemeMembers({
   allMembers,
   handleConfirmPayment,
   filteredMembers,
+  member_users,
   members,
   setMembers,
   addMore,
@@ -57,7 +59,7 @@ function SchemeMembers({
   newSchemeYear,
   setNewSchemeYear,
   saveScheme,
-  dash_schemes,
+  dash_schemes
 }) {
   const [isDotMenu, setisDotMenu] = useState(false);
   const [activeMenuIdx, setActiveMenuIdx] = useState(null);
@@ -291,15 +293,10 @@ function SchemeMembers({
           "November",
           "December",
         ].findIndex(
-          (month) =>
-            month.toLowerCase() === monthYearMatch[1].toLowerCase(),
+          (month) => month.toLowerCase() === monthYearMatch[1].toLowerCase(),
         );
         if (monthIndex >= 0) {
-          schemeDate = new Date(
-            Number(monthYearMatch[2]),
-            monthIndex,
-            1,
-          );
+          schemeDate = new Date(Number(monthYearMatch[2]), monthIndex, 1);
         }
       }
     }
@@ -380,6 +377,170 @@ function SchemeMembers({
     setPDFdata(memberData);
     setShowPdf(!showPdf);
   };
+
+  useEffect(() => {
+    let active = true;
+    let usersChannel = null;
+
+    const normalizeMember = (row) => ({
+      ...row,
+      memberName: row.user_name ?? row.member_name ?? "",
+      joinedDate: row.joined_date ?? row.joinedDate ?? "",
+      schemeName: row.scheme_name ?? row.schemeName ?? "",
+      totPaid: Number(row.tot_paid ?? row.totPaid ?? 0),
+      transactions: Array.isArray(row.transactions) ? row.transactions : [],
+    });
+
+    const applyRealtimeEvent = (currentMembers, payload) => {
+      const eventId = payload.new?.id ?? payload.old?.id;
+
+      if (payload.eventType === "DELETE") {
+        return currentMembers.filter((member) => member.id !== eventId);
+      }
+
+      const updatedMember = normalizeMember(payload.new);
+      const existingIndex = currentMembers.findIndex(
+        (member) => member.id === updatedMember.id,
+      );
+
+      if (existingIndex < 0) {
+        return [...currentMembers, updatedMember];
+      }
+
+      return currentMembers.map((member, index) =>
+        index === existingIndex ? updatedMember : member,
+      );
+    };
+
+    async function fetchMembers() {
+      try {
+        const { data: authData, error: authError } =
+          await supabase.auth.getUser();
+
+        if (authError || !authData?.user) {
+          toast.error(authError?.message || "User not authenticated!");
+          return;
+        }
+
+        const pendingEvents = [];
+        let initialLoadComplete = false;
+        usersChannel = supabase
+          .channel(`scheme-members-users-${crypto.randomUUID()}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "Users",
+              filter: `member_id=eq.${authData.user.id}`,
+            },
+            (payload) => {
+              if (!active) return;
+
+              if (!initialLoadComplete) {
+                pendingEvents.push(payload);
+                return;
+              }
+
+              setMembers((currentMembers) =>
+                applyRealtimeEvent(currentMembers, payload),
+              );
+            },
+          );
+
+        try {
+          await new Promise((resolve, reject) => {
+            usersChannel.subscribe((status, error) => {
+              if (status === "SUBSCRIBED") {
+                resolve();
+              } else if (
+                status === "CHANNEL_ERROR" ||
+                status === "TIMED_OUT" ||
+                status === "CLOSED"
+              ) {
+                reject(error || new Error(`Realtime subscription ${status}`));
+              }
+            });
+          });
+        } catch (subscriptionError) {
+          console.error(
+            "Could not subscribe to member updates:",
+            subscriptionError,
+          );
+          if (active) {
+            toast.error("Live member updates are unavailable.");
+          }
+        }
+
+        const { data: membersOfSchemeData, error: fetchError } = await supabase
+          .from("Users")
+          .select("*")
+          .eq("member_id", authData.user.id);
+
+        if (fetchError) {
+          throw fetchError;
+        }
+
+        if (!active) return;
+
+        const fetchedMembers = (membersOfSchemeData || []).map(normalizeMember);
+        const reconciledMembers = pendingEvents.reduce(
+          applyRealtimeEvent,
+          fetchedMembers,
+        );
+        initialLoadComplete = true;
+        setMembers(reconciledMembers);
+      } catch (error) {
+        if (active) {
+          console.error("Could not fetch scheme members:", error);
+          toast.custom(
+            (t) => (
+              <div
+                className={`${
+                  t.visible
+                    ? "opacity-100 translate-y-0"
+                    : "opacity-0 -translate-y-2"
+                } transition-all duration-200 max-w-md w-full bg-white border border-slate-200 border-l-4 border-l-blue-400 shadow-lg rounded-xl p-4 flex items-start gap-3.5`}
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-400">
+                  <i
+                    className="fa-solid fa-circle-exclamation text-sm"
+                    aria-hidden="true"
+                  ></i>
+                </div>
+
+                <div className="flex-1 text-sm leading-relaxed text-slate-600">
+                  <p className="font-semibold text-slate-900 mb-0.5">No Data</p>
+                  <p>Failed to fetch Members of {selectedSchemeName}</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => toast.dismiss(t.id)}
+                  aria-label="Dismiss"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+                >
+                  <i
+                    className="fa-solid fa-xmark text-xs"
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              </div>
+            ),
+            { duration: 9000 },
+          );
+        }
+      }
+    }
+
+    fetchMembers();
+    return () => {
+      active = false;
+      if (usersChannel) {
+        supabase.removeChannel(usersChannel);
+      }
+    };
+  }, [setMembers, toast]);
 
   return (
     <div
@@ -1341,7 +1502,7 @@ function SchemeMembers({
                     "September",
                     "October",
                     "November",
-                    "December"
+                    "December",
                   ].map((month, index) => (
                     <option key={index} value={index} className="text-black">
                       {month}
@@ -1741,7 +1902,6 @@ function SchemeMembers({
         </div>
       )}
     </div>
-  
   );
 }
 
