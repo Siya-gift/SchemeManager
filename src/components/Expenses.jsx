@@ -1,9 +1,14 @@
 import React from "react";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import toast from "react-hot-toast";
 import Notifications from "./Notifications";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import { CustomEase } from "gsap/CustomEase";
+
 
 function Expenses({
+  filteredMembers,
   toggleState,
   toggleMobileState,
   formattedDate,
@@ -241,6 +246,39 @@ function Expenses({
     "bg-black/20",
   ];
 
+  //animations
+  const [displayCount, setDisplayCount] = useState(0);
+  const memberCountRef = useRef(null);
+
+
+  useEffect(() => {
+    const target = filteredMembers.length;
+    if (displayCount === target || !memberCountRef.current) return;
+
+    const step = target > displayCount ? 1 : -1;
+    const diff = Math.abs(target - displayCount);
+    const duration = Math.max(0.06, Math.min(0.25, 0.6 / diff));
+
+    const tween = gsap.to(memberCountRef.current, {
+      y: step > 0 ? -12 : 12,
+      opacity: 0,
+      duration: duration / 2,
+      delay: 0.4,
+      ease: "power2.in",
+      onComplete: () => {
+        setDisplayCount((prev) => prev + step);
+
+        gsap.fromTo(
+          memberCountRef.current,
+          { y: step > 0 ? 12 : -12, opacity: 0 },
+          { y: 0, opacity: 1, duration: duration / 2, ease: "power2.out" },
+        );
+      },
+    });
+
+    return () => tween.kill();
+  });
+
   return (
     <div
       className={`dashboard w-full min-h-screen p-4 
@@ -260,9 +298,11 @@ function Expenses({
             {formattedDate}
           </h3>
           <div className="flex md:justify-end gap-6 md:w-full">
-            <div className="flex items-center gap-1.5 flex-row text-white/80">
-              <p className="text-sm">0</p>
-              <i class="fa-solid fa-users"></i>
+            <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
+              <p ref={memberCountRef} className="text-sm inline-block">
+                {displayCount}
+              </p>
+              <i className="fa-solid fa-users"></i>
             </div>
             <span
               className="cursor-pointer hover:text-white/80 text-[clamp(0.875rem,1vw+0.5rem,1.125rem)]"

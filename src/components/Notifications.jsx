@@ -238,7 +238,7 @@ function Notifications({ desktopTab, mobileTab, tabId, overlayer }) {
             {/* Dimmed Overlayer */}
             <div
               onClick={() => setIsOpen(false)}
-              className="fixed inset-0 z-2147483646 bg-black/50 transition-opacity duration-300"
+              className="fixed inset-0 z-2147483646 bg-black/50 transition-opacity duration-300 h-full"
             />
 
             {/* Notification Modal */}

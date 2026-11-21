@@ -1493,6 +1493,85 @@ function App() {
   const isSavingScheme = useRef(false);
   const [schemeLoadBtn, setSchemeLoadBtn] = useState(false);
 
+  const showDuplicateSchemeToast = (
+    schemeName,
+    setSchemeName = setNewScheme,
+  ) => {
+    const currentYear = new Date().getFullYear();
+    const cleanName = schemeName.trim();
+    const yearSuggestion = cleanName.endsWith(String(currentYear))
+      ? `${cleanName} Club`
+      : `${cleanName} ${currentYear}`;
+    const suggestions = [
+      yearSuggestion,
+      `${cleanName} 2`,
+      `${cleanName} Pro`,
+    ];
+
+    toast.error(
+      (t) => (
+        <div className="flex flex-col gap-2 font-[Poppins,sans-serif]">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[13.5px] font-semibold tracking-tight text-white">
+                Scheme name unavailable
+              </p>
+              <p className="text-xs text-white/65 mt-0.5">
+                <span className="text-rose-300/90 font-medium">
+                  "{cleanName}"
+                </span>{" "}
+                is already in use. Pick a quick alternative:
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => toast.dismiss(t.id)}
+              aria-label="Dismiss notification"
+              className="text-white/40 hover:text-white/80 text-xs leading-none px-1 py-0.5 rounded transition"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => {
+                  setSchemeName(suggestion);
+                  toast.dismiss(t.id);
+                }}
+                className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/[0.07] hover:bg-white/15 active:scale-[0.98] text-white/90 border border-white/10 hover:border-white/25 cursor-pointer transition"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        </div>
+      ),
+      {
+        id: "duplicate-scheme-error",
+        duration: 7000,
+        style: {
+          background: "rgba(18, 18, 23, 0.88)",
+          backdropFilter: "blur(14px)",
+          WebkitBackdropFilter: "blur(14px)",
+          color: "rgba(255, 255, 255, 0.92)",
+          border: "1px solid rgba(244, 63, 94, 0.35)",
+          boxShadow: "0 12px 32px -8px rgba(0, 0, 0, 0.65)",
+          borderRadius: "12px",
+          padding: "12px 14px",
+          maxWidth: "380px",
+        },
+        iconTheme: {
+          primary: "#fb7185",
+          secondary: "#18181b",
+        },
+      },
+    );
+  };
+
   const saveScheme = async () => {
     if (isSavingScheme.current) return;
     const schemeName = newScheme.trim();
@@ -1533,82 +1612,7 @@ function App() {
       }
 
       if (existingScheme) {
-        const currentYear = new Date().getFullYear();
-        const cleanName = schemeName.trim();
-
-        // Avoid appending the year twice if the user already typed it
-        const yearSuggestion = cleanName.endsWith(String(currentYear))
-          ? `${cleanName} Club`
-          : `${cleanName} ${currentYear}`;
-
-        const suggestions = [
-          yearSuggestion,
-          `${cleanName} 2`,
-          `${cleanName} Pro`,
-        ];
-
-        toast.error(
-          (t) => (
-            <div className="flex flex-col gap-2 font-[Poppins,sans-serif]">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[13.5px] font-semibold tracking-tight text-white">
-                    Scheme name unavailable
-                  </p>
-                  <p className="text-xs text-white/65 mt-0.5">
-                    <span className="text-rose-300/90 font-medium">
-                      "{cleanName}"
-                    </span>{" "}
-                    is already in use. Pick a quick alternative:
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toast.dismiss(t.id)}
-                  aria-label="Dismiss notification"
-                  className="text-white/40 hover:text-white/80 text-xs leading-none px-1 py-0.5 rounded transition"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {suggestions.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => {
-                      setNewScheme(suggestion);
-                      toast.dismiss(t.id);
-                    }}
-                    className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/[0.07] hover:bg-white/15 active:scale-[0.98] text-white/90 border border-white/10 hover:border-white/25 cursor-pointer transition"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ),
-          {
-            id: "duplicate-scheme-error",
-            duration: 7000,
-            style: {
-              background: "rgba(18, 18, 23, 0.88)",
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              color: "rgba(255, 255, 255, 0.92)",
-              border: "1px solid rgba(244, 63, 94, 0.35)",
-              boxShadow: "0 12px 32px -8px rgba(0, 0, 0, 0.65)",
-              borderRadius: "12px",
-              padding: "12px 14px",
-              maxWidth: "380px",
-            },
-            iconTheme: {
-              primary: "#fb7185",
-              secondary: "#18181b",
-            },
-          },
-        );
+        showDuplicateSchemeToast(schemeName);
         return;
       }
 
@@ -1634,7 +1638,7 @@ function App() {
 
       if (error) {
         if (error.code === "23505") {
-          toast.error("Scheme name is already taken. Choose a unique name.");
+          showDuplicateSchemeToast(schemeName);
           return;
         }
         console.error("Error saving scheme to Supabase:", error);
@@ -1686,7 +1690,11 @@ function App() {
     }
   };
 
-  const updateScheme = async (schemeId, changes) => {
+  const updateScheme = async (
+    schemeId,
+    changes,
+    setSchemeName = setNewScheme,
+  ) => {
     const schemeName = changes.scheme?.trim();
     const monthlyContribution = Number(changes.monthlyContribution);
     const startingBal = Number(changes.startingBal);
@@ -1720,6 +1728,37 @@ function App() {
       return false;
     }
 
+    const schemeSearchPattern = schemeName.replace(/[\\%_]/g, "\\$&");
+    let existingScheme;
+    let duplicateCheckError;
+    try {
+      ({ data: existingScheme, error: duplicateCheckError } = await supabase
+        .from("members_schemes")
+        .select("id")
+        .ilike("scheme", schemeSearchPattern)
+        .neq("id", schemeId)
+        .limit(1)
+        .maybeSingle());
+    } catch (requestError) {
+      console.error("Could not check for duplicate scheme names:", requestError);
+      toast.error("Could not verify the scheme name. Please try again.");
+      return false;
+    }
+
+    if (duplicateCheckError) {
+      console.error(
+        "Could not check for duplicate scheme names:",
+        duplicateCheckError,
+      );
+      toast.error("Could not verify the scheme name. Please try again.");
+      return false;
+    }
+
+    if (existingScheme) {
+      showDuplicateSchemeToast(schemeName, setSchemeName);
+      return false;
+    }
+
     let data;
     let error;
     try {
@@ -1744,6 +1783,10 @@ function App() {
 
     if (error) {
       console.error("Error updating scheme in Supabase:", error);
+      if (error.code === "23505") {
+        showDuplicateSchemeToast(schemeName, setSchemeName);
+        return false;
+      }
       toast.error("Could not update scheme. Please try again.");
       return false;
     }

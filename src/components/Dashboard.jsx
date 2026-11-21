@@ -81,6 +81,7 @@ function Dashboard({
   saveScheme,
   dash_schemes,
   filteredExpenses,
+  
 }) {
   const skeletonCount = Number(localStorage.getItem("dash_schemes_count")) || 4;
   const skeletonWidths = ["w-20", "w-32", "w-24", "w-28", "w-36"];
@@ -273,6 +274,7 @@ function Dashboard({
     });
   }, [calculatedBalance]);
 
+  
   useEffect(() => {
     const target = filteredMembers.length;
     if (displayCount === target || !memberCountRef.current) return;
