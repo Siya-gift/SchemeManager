@@ -375,13 +375,13 @@ function HomePage() {
   );
 
   const handleRequestCall = () => {
-    if(!callEmail || !callPhone){
-      toast.error("Please fill username and phone number fields")
-      return
+    if (!callEmail || !callPhone) {
+      toast.error("Please fill username and phone number fields");
+      return;
     }
 
     setLoadingCall(true);
-    
+
     setTimeout(() => {
       setLoadingCall(false);
       toast.success("Call Requested");
@@ -394,7 +394,8 @@ function HomePage() {
     setEmail(e.target.value);
   };
   const handleInputCallPhone = (e) => {
-    setPhone(e.target.value);
+    const onlyNums = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setPhone(onlyNums);
   };
 
   return (
@@ -1493,7 +1494,7 @@ function HomePage() {
                     <input
                       value={callEmail}
                       onChange={handleInputCallEmail}
-                      type="text"
+                      type="email"
                       placeholder="J...@gmail.com"
                       className="flex flex-row items-center px-4 py-3 w-full min-w-30 h-10 bg-[#F2F2F2] outline-none focus:border focus:border-[#e68b13] rounded-lg self-stretch flex-none font-['Rajdhani'] text-base text-[#f77103] placeholder:text-[#F69649]/60 placeholder:font-['Rajdhani']"
                     />
@@ -1505,8 +1506,11 @@ function HomePage() {
                     <input
                       value={callPhone}
                       onChange={handleInputCallPhone}
-                      type="text"
-                      placeholder="0712345678"
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{10}"
+                      maxLength={10}
+                      placeholder="071 234 5678"
                       className="flex flex-row items-center px-4 py-3 w-full min-w-30 h-10 bg-[#F2F2F2] outline-none focus:border focus:border-[#e68b13] rounded-lg self-stretch flex-none font-['Rajdhani'] text-base text-[#f77103] placeholder:text-[#F69649]/60 placeholder:font-['Rajdhani']"
                     />
                   </div>
