@@ -123,7 +123,8 @@ function HomePage() {
 
   const [verifiedUser, setVerifiedUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [minDelayPassed, setMinDelayPassed] = useState(false);
+  const [uiReady, setUiReady] = useState(false);
+  const isPageLoading = loading || !uiReady;
   const navigate = useNavigate();
 
   // 1. Check session on mount & listen for Google login/logout changes
@@ -191,7 +192,7 @@ function HomePage() {
         window.clearTimeout(scrollHideTimeoutRef.current);
       }
     };
-  }, [loading, minDelayPassed]);
+  }, [isPageLoading]);
 
   const handleScrollToTop = () => {
     const container = scrollContainerRef.current;
@@ -205,24 +206,62 @@ function HomePage() {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setMinDelayPassed(true);
-    }, 8000);
+    const container = scrollContainerRef.current;
+    if (!container) return;
 
-    return () => clearTimeout(timer);
-  }, []);
+    let cancelled = false;
+    const images = Array.from(container.querySelectorAll("img"));
+    const imageReadyPromises = images.map(
+      (image) =>
+        new Promise((resolve) => {
+          const handleLoad = () => {
+            image.removeEventListener("load", handleLoad);
+            image.removeEventListener("error", handleError);
+            resolve();
+          };
+          const handleError = () => {
+            console.error("Failed to load homepage image:", image.src);
+            image.removeEventListener("load", handleLoad);
+            image.removeEventListener("error", handleError);
+            resolve();
+          };
 
-  //Minimum delay timer
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setMinDelayPassed(true);
-    }, 8000);
-    return () => clearTimeout(timer);
+          if (image.complete) {
+            if (image.naturalWidth === 0) {
+              handleError();
+            } else {
+              handleLoad();
+            }
+            return;
+          }
+
+          image.addEventListener("load", handleLoad, { once: true });
+          image.addEventListener("error", handleError, { once: true });
+        }).then(async () => {
+          if (image.naturalWidth === 0) return;
+
+          try {
+            await image.decode();
+          } catch (error) {
+            console.error("Failed to decode homepage image:", image.src, error);
+          }
+        }),
+    );
+
+    Promise.all([Promise.all(imageReadyPromises), document.fonts.ready]).then(
+      () => {
+        if (!cancelled) setUiReady(true);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   //GSAP stroke-drawing animation hook
   useEffect(() => {
-    if (!loading && minDelayPassed) return;
+    if (!isPageLoading) return;
     if (!svgRef.current) return;
 
     const ctx = gsap.context(() => {
@@ -250,7 +289,7 @@ function HomePage() {
     });
 
     return () => ctx.revert(); // Cleanup GSAP on unmount
-  }, [loading, minDelayPassed]);
+  }, [isPageLoading]);
 
   const titleEase = CustomEase.create(
     "custom",
@@ -260,6 +299,7 @@ function HomePage() {
   
 
   useGSAP(() => {
+    if (isPageLoading) return;
     if (!homeTitleRef.current || !ctaGroupRef.current) return;
 
     const mm = gsap.matchMedia();
@@ -323,111 +363,44 @@ function HomePage() {
     );
 
     return () => mm.revert();
+  }, {
+    dependencies: [isPageLoading],
+    scope: scrollContainerRef,
+    revertOnUpdate: true,
   });
 
-  //Conditional render for loading state
-  // if (loading || !minDelayPassed) {
-  //   return (
-  //     <div className="h-screen w-full bg-black flex flex-col items-center justify-center gap-4 overflow-hidden">
-
-  //       {/* Attached ref to the SVG */}
-  //       <svg
-  //         ref={svgRef}
-  //         xmlns="http://www.w3.org/2000/svg"
-  //         width="131"
-  //         height="145"
-  //         viewBox="0 0 131 145"
-  //         fill="none"
-  //       >
-  //         <path
-  //           d="M51.7225 31.5054C22.7226 31.4247 0.658676 54.3634 0.575223 84.3633C0.494553 113.363 22.4361 134.424 51.4359 134.505C80.4358 134.586 102.494 113.647 102.575 84.6471C102.655 55.6472 80.7223 31.5861 51.7225 31.5054Z"
-  //           strokeWidth="1.15"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           opacity="0.6"
-  //           d="M51.8424 40.2486C27.3384 40.1804 9.64096 59.7346 9.5728 84.2386C9.50464 108.743 27.0985 126.435 51.6025 126.503C76.1065 126.571 93.7985 108.977 93.8666 84.4731C93.9348 59.9691 76.3464 40.3168 51.8424 40.2486Z"
-  //           strokeWidth="0.75"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           d="M48.6668 47.4969L58.6668 47.5248L58.6445 55.5247C67.6417 56.5498 72.6305 60.5637 74.6138 66.5692L64.6028 70.5414C61.6167 65.533 58.6222 63.5247 52.6223 63.508C45.6223 63.4885 42.614 66.4802 42.6028 70.4802C42.5917 74.4801 47.5889 75.4941 55.5833 77.5163C68.5749 80.5525 74.561 85.5691 74.536 94.5691C74.5109 103.569 68.4943 109.552 58.4887 111.525L58.4693 118.524L48.4693 118.497L48.4888 111.497C38.4916 110.469 32.5027 106.452 29.5222 99.4439L39.5361 94.4717C42.5194 100.48 47.5138 102.494 53.5138 102.511C59.5138 102.527 63.5221 99.5385 63.5332 95.5385C63.5443 91.5385 59.5499 89.5274 50.5555 87.5024C38.5639 84.469 32.5751 80.4523 32.6001 71.4523C32.6251 62.4524 38.639 57.4691 48.6445 55.4969L48.6668 47.4969Z"
-  //           strokeWidth="0.95"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           d="M67.8086 0.549894L129.808 0.722362L129.778 11.7223L107.686 44.661L93.6861 44.622L61.7781 11.5332L67.8086 0.549894Z"
-  //           strokeWidth="1.1"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           opacity="0.6"
-  //           d="M67.8086 0.549894L87.7585 18.6055M87.7585 18.6055L61.7781 11.5332M87.7585 18.6055L129.808 0.722362M87.7585 18.6055L93.6861 44.622M87.7585 18.6055L107.753 20.6611M107.753 20.6611L107.686 44.661M107.753 20.6611L129.778 11.7223"
-  //           strokeWidth="0.65"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           d="M107.686 44.6611L125.527 101.711L105.514 106.655L87.4107 143.605L79.4525 128.583"
-  //           strokeWidth="1.05"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //         <path
-  //           opacity="0.6"
-  //           d="M99.6694 50.6388L106.533 99.6581M106.533 99.6581L87.4108 143.605M106.533 99.6581L125.527 101.711"
-  //           strokeWidth="0.7"
-  //           strokeLinecap="round"
-  //           strokeLinejoin="round"
-  //           stroke="white"
-  //         />
-  //       </svg>
-
-  //       <span className="text-xs font-medium tracking-[0.2em] text-white/50 uppercase animate-pulse">
-  //         Loading...
-  //       </span>
-  //     </div>
-  //   );
-  // }
-
   return (
-    <div
-      className="h-screen relative overflow-y-auto glass-scroll bg-black"
-      ref={scrollContainerRef}
-      data-lenis-prevent
-      onScroll={handlePageScroll}
-    >
-      <section className="relative w-full h-full bg-white overflow-hidden">
-        <div className="w-full h-full">
-          <div
-            className="absolute top-0 left-0 w-full h-48 md:h-96 z-10 pointer-events-none
+    <>
+      <div
+        className="h-screen relative overflow-y-auto glass-scroll bg-black"
+        ref={scrollContainerRef}
+        data-lenis-prevent
+        onScroll={handlePageScroll}
+        aria-hidden={isPageLoading}
+        aria-busy={isPageLoading}
+        inert={isPageLoading}
+      >
+        <section className="relative w-full h-full bg-white overflow-hidden">
+          <div className="w-full h-full">
+            <div
+              className="absolute top-0 left-0 w-full h-48 md:h-96 z-10 pointer-events-none
             bg-linear-to-t from-transparent via-black/20 to-black/20"
-          />
-          <img
-            className="absolute inset-0 w-full h-full object-cover filter saturate-0 z-1"
-            src={homeBG}
-            alt="Home background"
-          />
-          <img
-            className="hidden md:block absolute inset-0 w-full h-full object-cover z-1"
-            src={textureSvgHome}
-            alt="Home background texture"
-          />
-          <img
-            className="md:hidden absolute inset-0 w-full h-full object-cover z-1"
-            src={phoneHomebgTexture}
-            alt="Home background texture"
-          />
+            />
+            <img
+              className="absolute inset-0 w-full h-full object-cover filter saturate-0 z-1"
+              src={homeBG}
+              alt="Home background"
+            />
+            <img
+              className="hidden md:block absolute inset-0 w-full h-full object-cover z-1"
+              src={textureSvgHome}
+              alt="Home background texture"
+            />
+            <img
+              className="md:hidden absolute inset-0 w-full h-full object-cover z-1"
+              src={phoneHomebgTexture}
+              alt="Home background texture"
+            />
           <nav className="relative z-70 flex items-center justify-between w-full px-5 py-4.25">
             <div className="logo-container group relative overflow-clip cursor-pointer">
               {/* The Logo */}
@@ -1865,6 +1838,79 @@ function HomePage() {
 
       <HomeMobileMenu isOpen={menuOpen} onClose={closeMenu} />
     </div>
+      {isPageLoading && (
+        <div
+          className="fixed inset-0 z-9999 flex h-screen w-full flex-col items-center justify-center gap-4 overflow-hidden bg-black"
+          role="status"
+          aria-live="polite"
+        >
+          <svg
+            ref={svgRef}
+            xmlns="http://www.w3.org/2000/svg"
+            width="131"
+            height="145"
+            viewBox="0 0 131 145"
+            fill="none"
+          >
+            <path
+              d="M51.7225 31.5054C22.7226 31.4247 0.658676 54.3634 0.575223 84.3633C0.494553 113.363 22.4361 134.424 51.4359 134.505C80.4358 134.586 102.494 113.647 102.575 84.6471C102.655 55.6472 80.7223 31.5861 51.7225 31.5054Z"
+              strokeWidth="1.15"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              opacity="0.6"
+              d="M51.8424 40.2486C27.3384 40.1804 9.64096 59.7346 9.5728 84.2386C9.50464 108.743 27.0985 126.435 51.6025 126.503C76.1065 126.571 93.7985 108.977 93.8666 84.4731C93.9348 59.9691 76.3464 40.3168 51.8424 40.2486Z"
+              strokeWidth="0.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              d="M48.6668 47.4969L58.6668 47.5248L58.6445 55.5247C67.6417 56.5498 72.6305 60.5637 74.6138 66.5692L64.6028 70.5414C61.6167 65.533 58.6222 63.5247 52.6223 63.508C45.6223 63.4885 42.614 66.4802 42.6028 70.4802C42.5917 74.4801 47.5889 75.4941 55.5833 77.5163C68.5749 80.5525 74.561 85.5691 74.536 94.5691C74.5109 103.569 68.4943 109.552 58.4887 111.525L58.4693 118.524L48.4693 118.497L48.4888 111.497C38.4916 110.469 32.5027 106.452 29.5222 99.4439L39.5361 94.4717C42.5194 100.48 47.5138 102.494 53.5138 102.511C59.5138 102.527 63.5221 99.5385 63.5332 95.5385C63.5443 91.5385 59.5499 89.5274 50.5555 87.5024C38.5639 84.469 32.5751 80.4523 32.6001 71.4523C32.6251 62.4524 38.639 57.4691 48.6445 55.4969L48.6668 47.4969Z"
+              strokeWidth="0.95"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              d="M67.8086 0.549894L129.808 0.722362L129.778 11.7223L107.686 44.661L93.6861 44.622L61.7781 11.5332L67.8086 0.549894Z"
+              strokeWidth="1.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              opacity="0.6"
+              d="M67.8086 0.549894L87.7585 18.6055M87.7585 18.6055L61.7781 11.5332M87.7585 18.6055L129.808 0.722362M87.7585 18.6055L93.6861 44.622M87.7585 18.6055L107.753 20.6611M107.753 20.6611L107.686 44.661M107.753 20.6611L129.778 11.7223"
+              strokeWidth="0.65"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              d="M107.686 44.6611L125.527 101.711L105.514 106.655L87.4107 143.605L79.4525 128.583"
+              strokeWidth="1.05"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+            <path
+              opacity="0.6"
+              d="M99.6694 50.6388L106.533 99.6581M106.533 99.6581L87.4108 143.605M106.533 99.6581L125.527 101.711"
+              strokeWidth="0.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke="white"
+            />
+          </svg>
+          <span className="text-xs font-medium tracking-[0.2em] text-white/50 uppercase animate-pulse">
+            Loading...
+          </span>
+        </div>
+      )}
+    </>
   );
 }
 
