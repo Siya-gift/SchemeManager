@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Notifications from "./Notifications";
+import { useQuickCount } from "../hooks/useQuickCount";
 
 function ActivityHistory({
   toggleState,
@@ -30,9 +31,15 @@ function ActivityHistory({
   previousActivity,
   hasValue,
   formatAmount,
-  formatDate
+  formatDate,
+  filteredMembers
 }) {
 
+
+  //animations
+  const { displayCount, countRef: memberCountRef } = useQuickCount(
+    filteredMembers.length,
+  );
 
   return (
     <div
@@ -87,9 +94,11 @@ function ActivityHistory({
           </h3>
 
           <div className="flex md:justify-end gap-6 md:w-full">
-            <div className="flex items-center gap-1.5 flex-row text-white/80">
-              <p className="text-sm">0</p>
-              <i class="fa-solid fa-users"></i>
+            <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
+              <p ref={memberCountRef} className="text-sm inline-block">
+                {displayCount}
+              </p>
+              <i className="fa-solid fa-users"></i>
             </div>
             <span
               className="cursor-pointer hover:text-white/80 text-[clamp(0.875rem,1vw+0.5rem,1.125rem)]"

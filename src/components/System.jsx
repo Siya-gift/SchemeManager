@@ -220,7 +220,7 @@ function System({ dashboardProps }) {
         <ActivityHistory toggleState={toggleState} toggleMobileState={toggleMobileState} formattedDate={formattedDate} openCalender={openCalender} LatestTransactions={LatestTransactions}
           selectedSchemeName={selectedSchemeName} logDetails={logDetails} setLogDetailsModal={setLogDetailsModal} logDetailsModal={logDetailsModal} setLogDetailsMemberName={setLogDetailsMemberName} setLogDetailsDate={setLogDetailsDate} setLogDetailsDescription={setLogDetailsDescription}
           setLogDetailsAmount={setLogDetailsAmount} setLogDetailsMethod={setLogDetailsMethod} setLogDetailsOccuredPeriod={setLogDetailsOccuredPeriod} setLogDetailsJoinedDate={setLogDetailsJoinedDate}
-          logDetailsMemberName={logDetailsMemberName} logDetailsDate={logDetailsDate} logDetailsDescription={logDetailsDescription} logDetailsAmount={logDetailsAmount} logDetailsMethod={logDetailsMethod}
+          logDetailsMemberName={logDetailsMemberName} logDetailsDate={logDetailsDate} logDetailsDescription={logDetailsDescription} logDetailsAmount={logDetailsAmount} logDetailsMethod={logDetailsMethod} filteredMembers={filteredMembers}
           logDetailsOccuredPeriod={logDetailsOccuredPeriod} logDetailsJoinedDate={logDetailsJoinedDate} logDetailsModalWithValues={logDetailsModalWithValues} currentActivity={currentActivity} previousActivity={previousActivity} hasValue={hasValue} formatAmount={formatAmount} formatDate={formatDate}
           latestTransactionsForSelectedScheme={latestTransactionsForSelectedScheme}
         />

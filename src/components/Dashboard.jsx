@@ -9,6 +9,7 @@ import "react-loading-skeleton/dist/skeleton.css";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
+import { useQuickCount } from "../hooks/useQuickCount";
 
 function Dashboard({
   schemeLoadBtn,
@@ -81,7 +82,6 @@ function Dashboard({
   saveScheme,
   dash_schemes,
   filteredExpenses,
-  
 }) {
   const skeletonCount = Number(localStorage.getItem("dash_schemes_count")) || 4;
   const skeletonWidths = ["w-20", "w-32", "w-24", "w-28", "w-36"];
@@ -243,10 +243,13 @@ function Dashboard({
   );
 
   //animations
+
+  const periodForTarget = useRef(null);
   const balanceRef = useRef(null);
   const prevBalanceRef = useRef(0);
-  const [displayCount, setDisplayCount] = useState(0);
-  const memberCountRef = useRef(null);
+  const { displayCount, countRef: memberCountRef } = useQuickCount(
+    filteredMembers.length,
+  );
 
   const calculatedBalance =
     Number(TotalCollectionsMinusMonthlyExpenses || 0) +
@@ -274,34 +277,13 @@ function Dashboard({
     });
   }, [calculatedBalance]);
 
-  
-  useEffect(() => {
-    const target = filteredMembers.length;
-    if (displayCount === target || !memberCountRef.current) return;
-
-    const step = target > displayCount ? 1 : -1;
-    const diff = Math.abs(target - displayCount);
-    const duration = Math.max(0.06, Math.min(0.25, 0.6 / diff));
-
-    const tween = gsap.to(memberCountRef.current, {
-      y: step > 0 ? -12 : 12,
-      opacity: 0,
-      duration: duration / 2 ,
-      delay: .4,
-      ease: "power2.in",
-      onComplete: () => {
-        setDisplayCount((prev) => prev + step);
-
-        gsap.fromTo(
-          memberCountRef.current,
-          { y: step > 0 ? 12 : -12, opacity: 0 },
-          { y: 0, opacity: 1, duration: duration / 2, ease: "power2.out" },
-        );
-      },
-    });
-
-    return () => tween.kill();
-  }, [displayCount, filteredMembers.length]); 
+  useGSAP(() => {
+    gsap.fromTo(
+      periodForTarget.current,
+      { opacity: 0, x: 50 },
+      { opacity: 1, x: 0, duration: 0.8, ease: "expo.in" },
+    );
+  },[YearMonthFilter]);
 
   // 2. Render a loading state or your mapped list
   // if (loading) {
@@ -516,7 +498,7 @@ function Dashboard({
         {/* Card 2: Yearly Target (Spans 2 cols on large screens) ...*/}
         <div className="glass p-6 text-white md:col-span-2 flex flex-col justify-between min-h-50">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <h2 className="text-xl flex items-center gap-3">
+            <h2 className="text-xl flex items-center gap-3 opacity-0" ref={periodForTarget}>
               <i className="fa-solid fa-piggy-bank"></i>
               Total Collected This {YearMonthFilter === 1 ? "Year" : "Month"}
             </h2>

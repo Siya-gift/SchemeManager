@@ -16,7 +16,7 @@ function Checkout() {
 
   const handleCheckout = () => {
     setLoading(true);
-    toast.success("Completing last step")
+    toast.success("Proccesing payment...")
     setTimeout(() => {
       setLoading(false);
     }, 3000);
@@ -70,7 +70,7 @@ function Checkout() {
           </div>
         </div>
       </div>
-      <div className="rounded-[15px] bg-linear-to-r from-[#00FF9D]/36 to-[#0368FF]/95 p-0.5 shadow-2xl shadow-black">
+      <div className="rounded-[15px] bg-linear-to-r from-[#00FF9D]/36 to-[#0368FF]/95 p-0.5 shadow-2xl md:max-w-[40%] md:mx-auto shadow-black">
         <div className="flex justify-center flex-col rounded-[15px] bg-[#221436] px-5.5 py-3.5 gap-3">
           <div className="flex flex-col">
             <h4 className="text-[#AFAFAF] text-[18px] family-['Rajdhani'] font-bold">

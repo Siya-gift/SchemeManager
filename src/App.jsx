@@ -2287,14 +2287,14 @@ function App() {
             ref={calender_ref}
           >
             <div className="flex flex-col gap-2">
-              <h1 className="flex items-center gap-3 text-white font-bold text-[clamp(1.5rem,3vw+0.75rem,2.625rem)] max-w-200 leading-tight">
+              <h1 className="flex items-center gap-3 text-white font-bold text-[clamp(1.5rem,3vw+0.75rem,2.625rem)] leading-tight">
                 <i
                   className="fa-solid fa-calendar-days shrink-0"
                   aria-hidden="true"
                 ></i>
                 <span>Select a date to view past and projected data</span>
               </h1>
-              <p className="flex gap-2 text-xs md:text-sm text-slate-300 mt-2">
+              <p className="flex gap-2 text-xs md:text-sm text-slate-300 mt-2 w-80 md:w-full">
                 <i
                   className="fa-solid fa-circle-info shrink-0"
                   aria-hidden="true"

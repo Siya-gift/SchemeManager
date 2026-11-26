@@ -5,6 +5,7 @@ import Notifications from "./Notifications";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
+import { useQuickCount } from "../hooks/useQuickCount";
 
 
 function Expenses({
@@ -247,37 +248,9 @@ function Expenses({
   ];
 
   //animations
-  const [displayCount, setDisplayCount] = useState(0);
-  const memberCountRef = useRef(null);
-
-
-  useEffect(() => {
-    const target = filteredMembers.length;
-    if (displayCount === target || !memberCountRef.current) return;
-
-    const step = target > displayCount ? 1 : -1;
-    const diff = Math.abs(target - displayCount);
-    const duration = Math.max(0.06, Math.min(0.25, 0.6 / diff));
-
-    const tween = gsap.to(memberCountRef.current, {
-      y: step > 0 ? -12 : 12,
-      opacity: 0,
-      duration: duration / 2,
-      delay: 0.4,
-      ease: "power2.in",
-      onComplete: () => {
-        setDisplayCount((prev) => prev + step);
-
-        gsap.fromTo(
-          memberCountRef.current,
-          { y: step > 0 ? 12 : -12, opacity: 0 },
-          { y: 0, opacity: 1, duration: duration / 2, ease: "power2.out" },
-        );
-      },
-    });
-
-    return () => tween.kill();
-  });
+  const { displayCount, countRef: memberCountRef } = useQuickCount(
+    filteredMembers.length,
+  );
 
   return (
     <div

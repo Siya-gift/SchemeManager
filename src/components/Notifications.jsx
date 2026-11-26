@@ -11,6 +11,7 @@ function Notifications({ desktopTab, mobileTab, tabId, overlayer }) {
   const bellRef = useRef(null);
   const notification_ref = useRef(null);
   const isActive = isDesktop ? desktopTab === tabId : mobileTab === tabId;
+  const isPositioned = position !== null;
   const notifications = [
     {
       id: 1,
@@ -208,10 +209,13 @@ function Notifications({ desktopTab, mobileTab, tabId, overlayer }) {
       gsap.fromTo(
         notification_ref.current,
         { opacity: 0, y: 80, scale: 0.78 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.8, ease: "ease.out" },
+        { opacity: 1, y: 0, scale: 1, duration: 0.8, ease: "power1.out" },
       );
     },
-    { dependencies: [isOpen, isActive] },
+    {
+      dependencies: [isOpen, isActive, isPositioned],
+      revertOnUpdate: true,
+    },
   );
 
   return (
