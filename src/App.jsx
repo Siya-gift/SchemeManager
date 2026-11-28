@@ -57,6 +57,250 @@ import { useLocalStorage } from "./components/LocalStorage.jsx";
 gsap.registerPlugin(Draggable);
 gsap.registerPlugin(CustomEase);
 
+const getDatabaseRowId = (row) =>
+  row.id ??
+  [
+    row.member_id,
+    row.trans_user_id,
+    row.created_at,
+    row.trans_description ?? row.description,
+    row.amount,
+    row.method ?? row.type,
+  ].join("|");
+
+const mapSchemeExpense = (row) => {
+  const createdAt = String(row.created_at ?? "");
+  const date = createdAt.slice(0, 10);
+  const databaseId = getDatabaseRowId(row);
+
+  return {
+    id: databaseId,
+    databaseId,
+    description: row.description,
+    type: row.type,
+    category: row.category,
+    date,
+    month:
+      row.month ||
+      (createdAt
+        ? new Date(createdAt).toLocaleString("default", { month: "long" })
+        : ""),
+    amount: Number(row.amount),
+    schemeName: row.scheme,
+  };
+};
+
+const getPaymentDetails = (description = "") => {
+  const currentFormat = description.match(
+    /^Payment from "(.*)" scheme name: (.*)$/,
+  );
+  if (currentFormat) {
+    return {
+      memberName: currentFormat[1],
+      transactionScheme: currentFormat[2],
+    };
+  }
+
+  const previousFormat = description.match(/^Payment - (.*) - (.*)$/);
+  if (previousFormat) {
+    return {
+      memberName: previousFormat[1],
+      transactionScheme: previousFormat[2],
+    };
+  }
+
+  return { memberName: description, transactionScheme: "" };
+};
+
+const mapSchemePayment = (row) => {
+  const createdAt = String(row.created_at ?? "");
+  const date = new Date(createdAt);
+  const paymentDetails = getPaymentDetails(row.trans_description ?? "");
+  const databaseId = getDatabaseRowId(row);
+  const validDate = !Number.isNaN(date.getTime());
+
+  return {
+    id: databaseId,
+    databaseId,
+    sourceTable: "schemes_transactions",
+    memberId: row.member_id,
+    transUserId: row.trans_user_id,
+    occuredPeriod: validDate
+      ? date.toLocaleString("en-US", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : createdAt,
+    memberName: paymentDetails.memberName,
+    transactionScheme: paymentDetails.transactionScheme,
+    date: validDate
+      ? date.toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : createdAt,
+    description: "Payment",
+    amount: Number(row.amount).toLocaleString("en-ZA", {
+      style: "currency",
+      currency: "ZAR",
+    }),
+    method: row.method ?? "",
+    joinedDate: createdAt,
+    createdAt,
+  };
+};
+
+const mapExpenseActivity = (row) => {
+  const expense = mapSchemeExpense(row);
+  const createdAt = String(row.created_at ?? "");
+  const date = new Date(createdAt);
+  const validDate = !Number.isNaN(date.getTime());
+
+  return {
+    id: expense.databaseId,
+    databaseId: expense.databaseId,
+    sourceTable: "schemes_expenses",
+    memberId: row.member_id,
+    occuredPeriod: validDate
+      ? date.toLocaleString("en-US", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : createdAt,
+    memberName: expense.schemeName,
+    transactionScheme: expense.schemeName,
+    date: validDate
+      ? date.toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : expense.date,
+    description: `New Expense (${expense.category})`,
+    amount: Number(expense.amount).toLocaleString("en-ZA", {
+      style: "currency",
+      currency: "ZAR",
+    }),
+    method: expense.type,
+    joinedDate: createdAt,
+    createdAt,
+  };
+};
+
+const upsertDatabaseRow = (rows, incomingRow) => {
+  const existingIndex =
+    incomingRow.databaseId == null
+      ? -1
+      : rows.findIndex(
+          (row) =>
+            row.databaseId != null &&
+            String(row.databaseId) === String(incomingRow.databaseId) &&
+            (!incomingRow.sourceTable ||
+              row.sourceTable === incomingRow.sourceTable),
+        );
+
+  if (existingIndex < 0) return [incomingRow, ...rows];
+
+  return rows.map((row, index) =>
+    index === existingIndex ? { ...row, ...incomingRow } : row,
+  );
+};
+
+const removeDatabaseRow = (rows, databaseId, sourceTable) =>
+  rows.filter(
+    (row) =>
+      String(row.databaseId ?? row.id) !== String(databaseId) ||
+      (sourceTable && row.sourceTable !== sourceTable),
+  );
+
+const applyExpenseActivityRealtimeChange = (
+  rows,
+  payload,
+  selectedSchemeName,
+) => {
+  const row =
+    payload.eventType === "DELETE" ? payload.old : payload.new;
+  if (!row) return rows;
+
+  const databaseId = getDatabaseRowId(row);
+  if (
+    payload.eventType === "DELETE" ||
+    row.scheme !== selectedSchemeName
+  ) {
+    return removeDatabaseRow(rows, databaseId, "schemes_expenses");
+  }
+
+  return upsertDatabaseRow(rows, mapExpenseActivity(row));
+};
+
+const applyExpenseRealtimeChange = (rows, payload, selectedSchemeName) => {
+  const row =
+    payload.eventType === "DELETE" ? payload.old : payload.new;
+  if (!row) return rows;
+
+  const databaseId = getDatabaseRowId(row);
+  if (
+    payload.eventType === "DELETE" ||
+    row.scheme !== selectedSchemeName
+  ) {
+    return removeDatabaseRow(rows, databaseId);
+  }
+
+  return upsertDatabaseRow(rows, mapSchemeExpense(row));
+};
+
+const applyPaymentRealtimeChange = (rows, payload, selectedSchemeName) => {
+  const row =
+    payload.eventType === "DELETE" ? payload.old : payload.new;
+  if (!row) return rows;
+
+  const payment = mapSchemePayment(row);
+  if (
+    payload.eventType === "DELETE" ||
+    payment.transactionScheme !== selectedSchemeName
+  ) {
+    return removeDatabaseRow(
+      rows,
+      payment.databaseId,
+      "schemes_transactions",
+    );
+  }
+
+  return upsertDatabaseRow(rows, payment);
+};
+
+const applyPaymentRowRealtimeChange = (rows, payload) => {
+  const row = payload.eventType === "DELETE" ? payload.old : payload.new;
+  if (!row) return rows;
+
+  const databaseId = getDatabaseRowId(row);
+  if (payload.eventType === "DELETE") {
+    return rows.filter(
+      (paymentRow) =>
+        String(getDatabaseRowId(paymentRow)) !== String(databaseId),
+    );
+  }
+
+  const existingIndex = rows.findIndex(
+    (paymentRow) =>
+      String(getDatabaseRowId(paymentRow)) === String(databaseId),
+  );
+  if (existingIndex < 0) return [row, ...rows];
+
+  return rows.map((paymentRow, index) =>
+    index === existingIndex ? row : paymentRow,
+  );
+};
+
 function PasswordRecoveryRedirect() {
   const navigate = useNavigate();
 
@@ -155,80 +399,6 @@ function App() {
   const activeAuthUserId = useRef(null);
 
   //schemes
-  const expenses = [
-    {
-      id: 1,
-      date: "2026-03-16",
-      month: "March",
-      category: "Refunds / Credits Only",
-      description: "Money Refund",
-      amount: 32500,
-      type: "Refund / Credit (Inflow)",
-      schemeName: "Section 2 Society",
-    },
-    {
-      id: 2,
-      date: "2026-04-16",
-      month: "April",
-      category: "Other",
-      description: "Tent",
-      amount: 1000,
-      type: "Expense (Outflow)",
-      schemeName: "Section 2 Society",
-    },
-    {
-      id: 3,
-      date: "2026-05-16",
-      month: "May",
-      category: "Events, Venue & Equipment Hire",
-      description: "Sound System",
-      amount: 500,
-      type: "Expense (Outflow)",
-      schemeName: "Section 2 Society",
-    },
-    {
-      id: 4,
-      date: "2026-06-16",
-      month: "June",
-      category: "Catering & Refreshments",
-      description: "2 Cows",
-      amount: 20000,
-      type: "Expense (Outflow)",
-      schemeName: "Section 2 Society",
-    },
-
-    {
-      id: 5,
-      date: "2026-06-20",
-      month: "June",
-      category: "Catering & Refreshments",
-      description: "12 Chickens",
-      amount: 15000,
-      type: "Expense (Outflow)",
-      schemeName: "clubs",
-    },
-    {
-      id: 6,
-      date: "2026-06-26",
-      month: "June",
-      category: "Bulk Groceries & Goods Purchasing",
-      description: "12 Chickens and Groceries",
-      amount: 5430,
-      type: "Expense (Outflow)",
-      schemeName: "clubs",
-    },
-    {
-      id: 7,
-      date: "2026-07-26",
-      month: "June",
-      category: "Bulk Groceries & Goods Purchasing",
-      description: "12 Chickens and Groceries",
-      amount: 2230,
-      type: "Expense (Outflow)",
-      schemeName: "clubs",
-    },
-  ];
-
   const allMembers = [
     {
       id: 1,
@@ -320,43 +490,47 @@ function App() {
     },
   ]);
 
-  const [LatestTransactions, setLatestTransactions] = useState([
-    {
-      id: 1,
-      memberId: 100,
-      oldOccuredPeriod: "Jul 18, 2026, 10:20 AM",
-      occuredPeriod: "Jul 18, 2026, 10:30 AM",
-      memberName: "Jol",
-      transactionScheme: "clubs",
-      date: "18 Jul 2026",
-      description: "Payment",
-      amount: 500.0,
-      joinedDate: "2024-12-16",
-      method: "Cash",
-    },
-    {
-      id: 2,
-      memberId: 100,
-      occuredPeriod: "Jul 18, 2026, 10:20 AM",
-      memberName: "Jol",
-      transactionScheme: "clubs",
-      date: "18 Jul 2026",
-      description: "Payment",
-      amount: 400.0,
-      joinedDate: "2024-12-16",
-      method: "Cash",
-    },
-  ]);
+  const [LatestTransactions, setLatestTransactions] = useState([]);
 
   const [schemes, setSchemes] = useState([]);
   const dash_schemes = schemes;
-  const [newExpenses, setExpenses] = useState(() => expenses);
+  const [newExpenses, setExpenses] = useState([]);
   const [selectedSchemeName, setSelectedSchemeName] = useLocalStorage(
     "selected-scheme-name",
     "",
   );
   const [members, setMembers] = useState(() => allMembers);
-  const member_users = members;
+  const [schemePaymentRows, setSchemePaymentRows] = useState([]);
+  const membersWithPayments = useMemo(() => {
+    const paymentsByMember = new Map();
+    schemePaymentRows.forEach((paymentRow) => {
+      if (paymentRow.trans_user_id == null) return;
+      const memberId = String(paymentRow.trans_user_id);
+      const transactions = paymentsByMember.get(memberId) || [];
+      transactions.push({
+        id: getDatabaseRowId(paymentRow),
+        amount: Number(paymentRow.amount) || 0,
+        method: paymentRow.method ?? "",
+        date: String(paymentRow.created_at ?? "").slice(0, 10),
+      });
+      paymentsByMember.set(memberId, transactions);
+    });
+
+    return members.map((member) => {
+      const linkedTransactions = paymentsByMember.get(String(member.id));
+      if (!linkedTransactions?.length) return member;
+
+      return {
+        ...member,
+        transactions: linkedTransactions,
+        totPaid: linkedTransactions.reduce(
+          (total, transaction) => total + transaction.amount,
+          0,
+        ),
+      };
+    });
+  }, [members, schemePaymentRows]);
+  const member_users = membersWithPayments;
   const [searchState, setSearchState] = useState("");
   const [payingMember, setPayingMember] = useState(null);
   const [newMember, setNewMember] = useState("");
@@ -386,7 +560,7 @@ function App() {
     return matchesMonth && matchesCategory && matchesSchemeName;
   });
 
-  const filteredMembers = members.filter((member) => {
+  const filteredMembers = membersWithPayments.filter((member) => {
     const memberSchemeName = member.schemeName ?? member.scheme_name;
     const memberName = member.memberName ?? member.user_name ?? "";
 
@@ -563,82 +737,82 @@ function App() {
   );
   const netDifference = financialData.moneyIn - financialData.moneyOut;
 
-  const handleConfirmPayment = (amount, method, date) => {
+  const handleConfirmPayment = async (amount, method, date, targetMemberId) => {
     const numericAmount = parseFloat(amount);
 
     if (isNaN(numericAmount) || numericAmount <= 0) {
       return;
     }
 
+    if (
+      !payingMember ||
+      !selectedSchemeName ||
+      !date ||
+      targetMemberId == null
+    ) {
+      toast.error("Select a saved member, scheme, and payment date.");
+      return;
+    }
+
+    const targetMember = membersWithPayments.find(
+      (member) =>
+        String(member.id) === String(targetMemberId) &&
+        (member.schemeName ?? member.scheme_name) === selectedSchemeName,
+    );
+    if (targetMember?.id == null) {
+      toast.error("Select a saved member before recording a payment.");
+      return;
+    }
+
+    let savedPayment;
+    try {
+      const {
+        data: { user: authenticatedUser },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !authenticatedUser) {
+        toast.error(authError?.message || "Sign in to record a payment.");
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("schemes_transactions")
+        .insert([
+          {
+            created_at: date,
+            trans_description: `Payment from "${payingMember}" scheme name: ${selectedSchemeName}`,
+            amount: numericAmount.toFixed(2),
+            method,
+            member_id: authenticatedUser.id,
+            trans_user_id: targetMember.id,
+          },
+        ])
+        .select("*")
+        .single();
+
+      if (error) throw error;
+      savedPayment = data;
+    } catch (error) {
+      console.error("Could not save payment transaction:", error);
+      toast.error("Could not save payment. Please try again.", {
+        className: "notifier_bg",
+      });
+      return;
+    }
+
     const paymentYear = date.split("-")[0];
 
-    // 1. Update Members table
-    setMembers((prevMembers) =>
-      prevMembers.map((member) => {
-        if (member.memberName.toLowerCase() !== payingMember.toLowerCase()) {
-          return member;
-        }
-
-        const updatedTransactions = [
-          ...(member.transactions || []),
-          {
-            amount: numericAmount,
-            method,
-            date,
-          },
-        ];
-
-        const updatedTotPaid = (Number(member.totPaid) || 0) + numericAmount;
-
-        return {
-          ...member,
-          totPaid: updatedTotPaid,
-          transactions: updatedTransactions,
-        };
+    setSchemePaymentRows((currentRows) =>
+      applyPaymentRowRealtimeChange(currentRows, {
+        eventType: "INSERT",
+        new: savedPayment,
       }),
     );
 
-    const oldOccuredPeriod = payingMember
-      ? members
-          .find(
-            (member) =>
-              member.memberName.toLowerCase() === payingMember.toLowerCase(),
-          )
-          ?.transactions?.slice(-1)[0]?.occuredPeriod
-      : null;
-
-    //2 update Latest Transactions
-    setLatestTransactions((prevTransactions) => [
-      {
-        occuredPeriod:
-          new Date().toLocaleString("en-US", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          }) || oldOccuredPeriod,
-        memberName: payingMember,
-        transactionScheme: selectedSchemeName,
-        date: new Date(date).toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        description: `Payment`,
-        amount: `${numericAmount.toLocaleString("en-ZA", { currency: "ZAR", style: "currency" })}`,
-        method: method,
-        joinedDate:
-          members.find(
-            (member) =>
-              member.memberName.toLowerCase() === payingMember.toLowerCase(),
-          )?.joinedDate || "N/A",
-      },
-      ...prevTransactions,
-    ]);
-
-    console.log(oldOccuredPeriod);
+    setLatestTransactions((prevTransactions) =>
+      upsertDatabaseRow(prevTransactions, mapSchemePayment(savedPayment)),
+    );
 
     // 3. Update Accordion History
     setAccordionData((prevData) => {
@@ -924,7 +1098,7 @@ function App() {
   useEffect(() => {
     const currentYear = new Date().getFullYear();
     setTotalSchemeYearlyContribution(
-      members
+      membersWithPayments
         .filter((member) => {
           const memberYear = new Date(member.joinedDate).getFullYear();
           return (
@@ -934,7 +1108,7 @@ function App() {
         })
         .reduce((total, curr) => total + curr.totPaid, 0),
     );
-  }, [handleConfirmPayment]);
+  }, [membersWithPayments, selectedSchemeName]);
 
   const [totalSchemeMonthlyContribution, setTotalSchemeMonthlyContribution] =
     useState(0);
@@ -942,7 +1116,7 @@ function App() {
     const currentMonth = new Date().getMonth();
     const currentYear = new Date().getFullYear();
 
-    const total = members
+    const total = membersWithPayments
       .filter((member) => member.schemeName === selectedSchemeName)
       .reduce((sum, member) => {
         const monthlyTotal = (member.transactions || []).reduce((txSum, tx) => {
@@ -962,7 +1136,7 @@ function App() {
       }, 0);
 
     setTotalSchemeMonthlyContribution(total);
-  }, [members, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName]);
 
   const [yearlyTarget, setYearlyTarget] = useState(0);
   useEffect(() => {
@@ -1001,7 +1175,7 @@ function App() {
       const currYear = new Date().getFullYear();
       const currMonth = new Date().getMonth();
 
-      return members
+      return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
         .reduce(
           (sums, member) => {
@@ -1022,14 +1196,14 @@ function App() {
         );
     };
     setTotalCash(filteredPaymentMethodAmount());
-  }, [members, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName]);
 
   useEffect(() => {
     const filteredPaymentMethodAmount = () => {
       const currYear = new Date().getFullYear();
       const currMonth = new Date().getMonth();
 
-      return members
+      return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
         .reduce(
           (sums, member) => {
@@ -1050,14 +1224,14 @@ function App() {
         );
     };
     setTotalEFT(filteredPaymentMethodAmount());
-  }, [members, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName]);
 
   useEffect(() => {
     const filteredPaymentMethodAmount = () => {
       const currYear = new Date().getFullYear();
       const currMonth = new Date().getMonth();
 
-      return members
+      return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
         .reduce(
           (sums, member) => {
@@ -1083,7 +1257,7 @@ function App() {
         );
     };
     setTotalOther(filteredPaymentMethodAmount());
-  }, [members, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName]);
 
   const getMemberStatus = (member, scheme) => {
     if (
@@ -1593,7 +1767,6 @@ function App() {
       } = await supabase.auth.getUser();
 
       if (userError || !user) {
-        console.error("Not logged in or error getting user:", userError);
         toast.error("Sign in to create a scheme.");
         return;
       }
@@ -2031,7 +2204,7 @@ function App() {
     totalCash,
     totalEFT,
     totalOther,
-    members,
+    members: membersWithPayments,
     getMemberStatus,
     allMembers,
     filteredMembers,
@@ -2251,6 +2424,285 @@ function App() {
       subscription.unsubscribe();
     };
   }, []);
+
+  const userId = user?.id;
+  useEffect(() => {
+    let active = true;
+    let initialLoadComplete = false;
+    let dataChannel;
+    const queuedExpenseChanges = [];
+    const queuedPaymentChanges = [];
+
+    const handleExpenseChange = (payload) => {
+      if (!active) return;
+      if (!initialLoadComplete) {
+        queuedExpenseChanges.push(payload);
+        return;
+      }
+
+      setExpenses((current) =>
+        applyExpenseRealtimeChange(current, payload, selectedSchemeName),
+      );
+      setPayments((current) =>
+        applyExpenseRealtimeChange(current, payload, selectedSchemeName),
+      );
+      setLatestTransactions((current) =>
+        applyExpenseActivityRealtimeChange(
+          current,
+          payload,
+          selectedSchemeName,
+        ),
+      );
+    };
+
+    const handlePaymentChange = (payload) => {
+      if (!active) return;
+      if (!initialLoadComplete) {
+        queuedPaymentChanges.push(payload);
+        return;
+      }
+
+      setSchemePaymentRows((currentRows) =>
+        applyPaymentRowRealtimeChange(currentRows, payload),
+      );
+      setLatestTransactions((current) =>
+        applyPaymentRealtimeChange(current, payload, selectedSchemeName),
+      );
+    };
+
+    const fetchQuery = async (query) => {
+      try {
+        return await query;
+      } catch (error) {
+        return { data: null, error };
+      }
+    };
+
+    const fetchSchemeData = async () => {
+      if (!userId || !selectedSchemeName) {
+        setExpenses([]);
+        setPayments([]);
+        setSchemePaymentRows([]);
+        setLatestTransactions([]);
+        initialLoadComplete = true;
+        return;
+      }
+
+      setExpenses([]);
+      setPayments([]);
+      setLatestTransactions([]);
+
+      try {
+        dataChannel = supabase
+          .channel(`scheme-data-${userId}-${crypto.randomUUID()}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "schemes_expenses",
+              filter: `member_id=eq.${userId}`,
+            },
+            handleExpenseChange,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "schemes_transactions",
+              filter: `member_id=eq.${userId}`,
+            },
+            handlePaymentChange,
+          )
+          .subscribe((status, error) => {
+            if (
+              active &&
+              (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
+            ) {
+              console.error("Could not subscribe to live scheme data:", error);
+              toast.error("Live expense and payment updates are unavailable.");
+            }
+          });
+      } catch (error) {
+        console.error("Could not subscribe to live scheme data:", error);
+        toast.error("Live expense and payment updates are unavailable.");
+      }
+
+      try {
+        const [expenseResult, paymentResult] = await Promise.all([
+          fetchQuery(
+            supabase
+              .from("schemes_expenses")
+              .select("*")
+              .eq("member_id", userId)
+              .eq("scheme", selectedSchemeName)
+              .order("created_at", { ascending: false }),
+          ),
+          fetchQuery(
+            supabase
+              .from("schemes_transactions")
+              .select("*")
+              .eq("member_id", userId)
+              .order("created_at", { ascending: false }),
+          ),
+        ]);
+
+        if (!active) return;
+
+        let expenseRows = [];
+        if (expenseResult.error) {
+          console.error("Could not load scheme expenses:", expenseResult.error);
+          toast.error("Could not load expenses. Please try again.");
+        } else {
+          expenseRows = expenseResult.data ?? [];
+        }
+        let fetchedExpenses = expenseRows.map(mapSchemeExpense);
+
+        let paymentRows = [];
+        if (paymentResult.error) {
+          console.error(
+            "Could not load scheme payments:",
+            paymentResult.error,
+          );
+          toast.error("Could not load payments. Please try again.");
+        } else {
+          paymentRows = paymentResult.data ?? [];
+        }
+
+        const reconciledPaymentRows = queuedPaymentChanges.reduce(
+          applyPaymentRowRealtimeChange,
+          paymentRows,
+        );
+        if (paymentResult.error) {
+          if (queuedPaymentChanges.length > 0) {
+            setSchemePaymentRows((currentRows) =>
+              queuedPaymentChanges.reduce(
+                applyPaymentRowRealtimeChange,
+                currentRows,
+              ),
+            );
+          }
+        } else {
+          setSchemePaymentRows(reconciledPaymentRows);
+        }
+
+        let fetchedPayments = paymentRows
+          .map(mapSchemePayment)
+          .filter(
+            (payment) => payment.transactionScheme === selectedSchemeName,
+          );
+        let latestTransactions = [
+          ...fetchedPayments,
+          ...expenseRows.map(mapExpenseActivity),
+        ];
+
+        fetchedExpenses = queuedExpenseChanges.reduce(
+          (expenses, payload) =>
+            applyExpenseRealtimeChange(
+              expenses,
+              payload,
+              selectedSchemeName,
+            ),
+          fetchedExpenses,
+        );
+        latestTransactions = queuedExpenseChanges.reduce(
+          (transactions, payload) =>
+            applyExpenseActivityRealtimeChange(
+              transactions,
+              payload,
+              selectedSchemeName,
+            ),
+          latestTransactions,
+        );
+        latestTransactions = queuedPaymentChanges.reduce(
+          (transactions, payload) =>
+            applyPaymentRealtimeChange(
+              transactions,
+              payload,
+              selectedSchemeName,
+            ),
+          latestTransactions,
+        );
+
+        setExpenses(fetchedExpenses);
+        setPayments(fetchedExpenses);
+        initialLoadComplete = true;
+        setLatestTransactions((current) => {
+          const currentSchemeActivities = current.filter(
+            (transaction) =>
+              transaction.transactionScheme === selectedSchemeName,
+          );
+          return currentSchemeActivities
+            .reduce(upsertDatabaseRow, latestTransactions)
+            .sort(
+              (first, second) =>
+                new Date(second.createdAt ?? 0) -
+                new Date(first.createdAt ?? 0),
+            );
+        });
+      } catch (error) {
+        if (!active) return;
+        console.error("Could not load scheme data:", error);
+        toast.error("Could not load expenses and payments. Please try again.");
+
+        const fetchedExpenses = queuedExpenseChanges.reduce(
+          (expenses, payload) =>
+            applyExpenseRealtimeChange(
+              expenses,
+              payload,
+              selectedSchemeName,
+            ),
+          [],
+        );
+        const fetchedActivities = queuedExpenseChanges.reduce(
+          (transactions, payload) =>
+            applyExpenseActivityRealtimeChange(
+              transactions,
+              payload,
+              selectedSchemeName,
+            ),
+          [],
+        );
+        setSchemePaymentRows((currentRows) =>
+          queuedPaymentChanges.reduce(
+            applyPaymentRowRealtimeChange,
+            currentRows,
+          ),
+        );
+        const latestTransactions = queuedPaymentChanges.reduce(
+          (transactions, payload) =>
+            applyPaymentRealtimeChange(
+              transactions,
+              payload,
+              selectedSchemeName,
+            ),
+          fetchedActivities,
+        );
+
+        setExpenses(fetchedExpenses);
+        setPayments(fetchedExpenses);
+        initialLoadComplete = true;
+        setLatestTransactions((current) =>
+          current
+            .filter(
+              (transaction) =>
+                transaction.transactionScheme === selectedSchemeName,
+            )
+            .reduce(upsertDatabaseRow, latestTransactions),
+        );
+      }
+    };
+
+    fetchSchemeData();
+
+    return () => {
+      active = false;
+      if (dataChannel) {
+        supabase.removeChannel(dataChannel);
+      }
+    };
+  }, [userId, selectedSchemeName]);
 
   //calender animation
   useGSAP(

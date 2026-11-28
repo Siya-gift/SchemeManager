@@ -100,6 +100,7 @@ function SchemeMembers({
   const [member, setMember] = useState("");
 
   const [newPaymentValue, setNewPaymentValue] = useState("");
+  const [payingMemberId, setPayingMemberId] = useState(null);
 
   const searchFunc = (e) => {
     setSearchState(e.target.value);
@@ -253,10 +254,11 @@ function SchemeMembers({
     }
   };
 
-  const payingModal = (memberName) => {
+  const payingModal = (selectedMember) => {
     setActiveMenuIdx(null);
     setIsPaying(true);
-    setPayingMember(memberName);
+    setPayingMember(selectedMember.memberName);
+    setPayingMemberId(selectedMember.id);
   };
 
   const [editingId, setEditingId] = useState(null);
@@ -347,6 +349,7 @@ function SchemeMembers({
 
   const paymentHistoryModal = (member) => {
     setPayingMember(member.memberName);
+    setPayingMemberId(member.id);
     setPDFMemberdata(member);
     setPaymentHistoryModal(true);
   };
@@ -786,7 +789,7 @@ function SchemeMembers({
                               <hr />
                               <p
                                 className="border-white-400 flex gap-2 align-center py-2"
-                                onClick={() => payingModal(member.memberName)}
+                                onClick={() => payingModal(member)}
                               >
                                 <i className="fa-regular fa-credit-card"></i>{" "}
                                 Pay
@@ -812,7 +815,7 @@ function SchemeMembers({
                           <button
                             className="px-3 py-2 mr-2 transition-transform inline-block hover:-translate-y-1
                         bg-white text-black text-xs rounded-xl cursor-pointer"
-                            onClick={() => payingModal(member.memberName)}
+                            onClick={() => payingModal(member)}
                           >
                             Pay
                           </button>
@@ -1331,7 +1334,7 @@ function SchemeMembers({
                 const date = document.getElementById("payDate").value;
 
                 if (amount > 0) {
-                  handleConfirmPayment(amount, method, date);
+                  handleConfirmPayment(amount, method, date, payingMemberId);
                   setPaymentMethod(method);
                   setNewPaymentValue("");
                   setIsPaying(false);

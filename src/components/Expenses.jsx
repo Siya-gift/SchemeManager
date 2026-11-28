@@ -6,7 +6,7 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
 import { useQuickCount } from "../hooks/useQuickCount";
-
+import { supabase } from "../lib/supabaseClient";
 
 function Expenses({
   filteredMembers,
@@ -65,7 +65,7 @@ function Expenses({
     }
   };
 
-  const saveExpense = () => {
+  const saveExpense = async () => {
     if (
       !newExpenseDesc.trim() ||
       !newExpenseType.trim() ||
@@ -76,7 +76,6 @@ function Expenses({
       return;
 
     const expenseToAdd = {
-      id: newExpenses.length + 1,
       description: newExpenseDesc.trim(),
       type: newExpenseType.trim(),
       category: newExpenseCat.trim(),
@@ -88,14 +87,73 @@ function Expenses({
       schemeName: selectedSchemeName,
     };
 
-    //setting the paid amount this month
-    setPayments((prevPayments) => [...prevPayments, expenseToAdd]);
-    console.log(expenseToAdd);
+    let savedExpense;
+    let expenseOwnerId;
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    setExpenses((prev) => [...prev, expenseToAdd]);
+      if (authError || !user) {
+        toast.error(authError?.message || "Sign in to log an expense.");
+        return;
+      }
+
+      expenseOwnerId = user.id;
+      const { data, error } = await supabase
+        .from("schemes_expenses")
+        .insert([
+          {
+            description: expenseToAdd.description,
+            type: expenseToAdd.type,
+            category: expenseToAdd.category,
+            created_at: expenseToAdd.date,
+            month: expenseToAdd.month,
+            amount: Number(expenseToAdd.amount).toFixed(2),
+            scheme: expenseToAdd.schemeName,
+            member_id: user.id,
+          },
+        ])
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      savedExpense = data;
+    } catch (error) {
+      console.error("Could not save expense:", error);
+      toast.error("Could not save expense. Please try again.", {
+        className: "notifier_bg",
+      });
+      return;
+    }
+
+    const savedExpenseToAdd = {
+      ...expenseToAdd,
+      id: savedExpense.id,
+      databaseId: savedExpense.id,
+    };
+    const upsertSavedExpense = (currentExpenses) => [
+      savedExpenseToAdd,
+      ...currentExpenses.filter(
+        (expense) =>
+          String(expense.databaseId ?? expense.id) !==
+          String(savedExpenseToAdd.databaseId),
+      ),
+    ];
+
+    //setting the paid amount this month
+    setPayments(upsertSavedExpense);
+
+    setExpenses(upsertSavedExpense);
 
     setLatestTransactions((prevTransactions) => [
       {
+        id: savedExpenseToAdd.databaseId,
+        databaseId: savedExpenseToAdd.databaseId,
+        sourceTable: "schemes_expenses",
+        memberId: expenseOwnerId,
         occuredPeriod: new Date().toLocaleString("en-US", {
           day: "2-digit",
           month: "short",
@@ -115,8 +173,16 @@ function Expenses({
         amount: `${expenseToAdd.amount.toLocaleString("en-ZA", { style: "currency", currency: "ZAR" })}`,
         method: `${expenseToAdd.type}`,
         joinedDate: `${expenseToAdd.date}`,
+        createdAt: expenseToAdd.date,
       },
-      ...prevTransactions,
+      ...prevTransactions.filter(
+        (transaction) =>
+          !(
+            transaction.sourceTable === "schemes_expenses" &&
+            String(transaction.databaseId ?? transaction.id) ===
+              String(savedExpenseToAdd.databaseId)
+          ),
+      ),
     ]);
 
     setNewExpenseDesc("");
@@ -160,11 +226,59 @@ function Expenses({
     setIndexOfExpense(id);
   };
 
-  const removeExpense = () => {
-    setExpenses((prev) =>
-      prev.filter((expense) => expense.id !== indexOfExpense),
+  const removeExpense = async () => {
+    const expenseToRemove = newExpenses.find(
+      (expense) => expense.id === indexOfExpense,
     );
-    setIsDeleteExpense(false);
+
+    if (!expenseToRemove) {
+      toast.error("Expense not found.");
+      return;
+    }
+
+    try {
+      if (expenseToRemove.databaseId != null) {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+          toast.error(authError?.message || "Sign in to delete this expense.");
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("schemes_expenses")
+          .delete()
+          .eq("id", expenseToRemove.databaseId)
+          .eq("member_id", user.id)
+          .select("id")
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) {
+          toast.error(
+            "Expense not found or you don't have permission to delete it.",
+          );
+          return;
+        }
+      }
+
+      setExpenses((prev) =>
+        prev.filter((expense) => expense.id !== indexOfExpense),
+      );
+      setPayments((prev) =>
+        prev.filter((expense) => expense.id !== indexOfExpense),
+      );
+      setIsDeleteExpense(false);
+      toast.success("Expense deleted.");
+    } catch (error) {
+      console.error("Could not delete expense:", error);
+      toast.error("Could not delete expense. Please try again.", {
+        className: "notifier_bg",
+      });
+    }
   };
 
   const handleExpenseEditDesc = (e) => {
@@ -183,13 +297,113 @@ function Expenses({
     setEditExpenseAmount(e.target.value);
   };
 
-  const editExpense = (desc, type, cat, date, amount) => {
+  const editExpense = (id, desc, type, cat, date, amount) => {
+    setIndexOfExpense(id);
     setEditExpense(true);
     setEditExpenseDesc(desc);
     setEditExpenseType(type);
     setEditExpenseCat(cat);
     setEditExpenseDate(date);
     setEditExpenseAmount(amount);
+  };
+
+  const updateExpense = async () => {
+    const description = editExpenseDesc?.trim();
+    const type = editExpenseType?.trim();
+    const category = editExpenseCat?.trim();
+    const date = editExpenseDate?.trim();
+    const amount = Number(editExpenseAmount);
+
+    if (
+      !description ||
+      !type ||
+      !category ||
+      !date ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      toast.error(
+        "Enter a description, type, category, date, and amount greater than zero.",
+      );
+      return;
+    }
+
+    const expenseToUpdate = newExpenses.find(
+      (expense) => expense.id === indexOfExpense,
+    );
+
+    if (!expenseToUpdate) {
+      toast.error("Expense not found.");
+      return;
+    }
+
+    const updatedExpense = {
+      description,
+      type,
+      category,
+      date,
+      month: new Date(date).toLocaleString("default", { month: "long" }),
+      amount,
+    };
+
+    try {
+      if (expenseToUpdate.databaseId != null) {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+          toast.error(authError?.message || "Sign in to update this expense.");
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("schemes_expenses")
+          .update({
+            description: updatedExpense.description,
+            type: updatedExpense.type,
+            category: updatedExpense.category,
+            created_at: updatedExpense.date,
+            month: updatedExpense.month,
+            amount: updatedExpense.amount.toFixed(2),
+          })
+          .eq("id", expenseToUpdate.databaseId)
+          .eq("member_id", user.id)
+          .select("id")
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) {
+          toast.error(
+            "Expense not found or you don't have permission to update it.",
+          );
+          return;
+        }
+      }
+
+      setExpenses((prev) =>
+        prev.map((expense) =>
+          expense.id === indexOfExpense
+            ? { ...expense, ...updatedExpense }
+            : expense,
+        ),
+      );
+      setPayments((prev) =>
+        prev.map((expense) =>
+          expense.id === indexOfExpense
+            ? { ...expense, ...updatedExpense }
+            : expense,
+        ),
+      );
+      setEditExpense(false);
+      toast.success("Expense updated.");
+    } catch (error) {
+      console.error("Could not update expense:", error);
+      toast.error("Could not update expense. Please try again.", {
+        className: "notifier_bg",
+      });
+    }
   };
 
   // 1. Calculate the grand total of all expenses (to calculate the 100% scale)
@@ -283,7 +497,12 @@ function Expenses({
             >
               <i className="fa-solid fa-calendar-days"></i>
             </span>
-            <Notifications key={`${toggleState}-${toggleMobileState}`} desktopTab={toggleState} mobileTab={toggleMobileState} tabId={3} />
+            <Notifications
+              key={`${toggleState}-${toggleMobileState}`}
+              desktopTab={toggleState}
+              mobileTab={toggleMobileState}
+              tabId={3}
+            />
           </div>
         </div>
       </div>
@@ -610,6 +829,7 @@ function Expenses({
                       className="px-2 py-2 border rounded-lg inline-block hover:-translate-y-1 cursor-pointer"
                       onClick={() =>
                         editExpense(
+                          expense.id,
                           expense.description,
                           expense.type,
                           expense.category,
@@ -716,6 +936,7 @@ function Expenses({
                       className="px-2 py-2 border rounded-lg inline-block hover:-translate-y-1 cursor-pointer"
                       onClick={() =>
                         editExpense(
+                          expense.id,
                           expense.description,
                           expense.type,
                           expense.category,
@@ -1188,7 +1409,7 @@ function Expenses({
             <button
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer
                         hover:bg-white/30"
-              onClick={() => setEditExpense(false)}
+              onClick={updateExpense}
             >
               Save
             </button>

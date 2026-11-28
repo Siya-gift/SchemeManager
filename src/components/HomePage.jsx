@@ -764,7 +764,7 @@ function HomePage() {
 
           {/* pc view */}
           <div className="hidden min-[1100px]:block h-full w-full">
-            <div className="flex flex-row justify-center items-center border border-lime-700 w-full h-full bg-[radial-gradient(circle_at_center,#00FF9D33_34%,#0368FF33_92%)]">
+            <div className="flex flex-row justify-center items-center w-full h-full bg-[radial-gradient(circle_at_center,#00FF9D33_34%,#0368FF33_92%)]">
               {/* card */}
               <div className="relative h-156.25 w-148.5">
                 {/* Outer wrapper acts as the gradient border */}
@@ -800,7 +800,7 @@ function HomePage() {
           </div>
           {/* mobile view */}
           <div className="block min-[1100px]:hidden h-full w-full">
-            <div className="relative border border-lime-700 w-full h-full bg-[radial-gradient(circle_at_center,#00FF9D33_34%,#0368FF33_92%)] px-13 py-24.5">
+            <div className="relative w-full h-full bg-[radial-gradient(circle_at_center,#00FF9D33_34%,#0368FF33_92%)] px-13 py-24.5">
               {/* card */}
               <div className="relative h-full w-full">
                 {/* Outer wrapper acts as the gradient border */}
