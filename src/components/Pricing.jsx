@@ -88,7 +88,7 @@ function Pricing() {
     setActivePlanCardSpan(id);
   };
   return (
-    <div className="relative w-full min-h-250 overflow-y-auto bg-linear-to-b from-[#048553] to-[#0E0019]/96 to-20%">
+    <div className="relative w-full min-h-250 overflow-y-auto bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20%">
       {/* pc view */}
       <div className="hidden md:block">
         <div className="absolute group z-999 items-center text-white gap-1 inline-flex cursor-pointer w-full p-5">

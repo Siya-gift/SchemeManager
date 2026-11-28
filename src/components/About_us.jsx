@@ -36,7 +36,7 @@ const objectives = [
 
 function About_us() {
   return (
-    <div className="relative w-full min-h-screen flex flex-col justify-between overflow-y-auto bg-linear-to-b from-[#048553] to-[#0E0019]/96 to-20%">
+    <div className="relative w-full min-h-screen flex flex-col justify-between overflow-y-auto bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20%">
       {/* Top Back Link */}
       <Link
         to="/"

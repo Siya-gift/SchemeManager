@@ -56,7 +56,7 @@ const questions = [
 
 function Faq() {
   return (
-    <div className="relative min-h-screen w-full bg-linear-to-b from-[#048553] to-[#0E0019]/96 to-20% px-5 py-8 sm:px-10">
+    <div className="relative min-h-screen w-full bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20% px-5 py-8 sm:px-10">
       <Link to="/" className="group inline-flex items-center gap-1 text-white">
         <i className="fa-solid fa-chevron-left text-[14px] transition-transform group-hover:-translate-x-1 group-focus:-translate-x-1" />
         <span className="font-['Rajdhani'] text-[16px] leading-5">Back</span>

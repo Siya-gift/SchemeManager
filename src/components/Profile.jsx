@@ -14,7 +14,9 @@ function Profile({
   const [name, setName] = useState("Account");
   const [email, setEmail] = useState(null);
   const [userProfilePicture, setUserProfilePicture] = useState("");
-  const [phone, setPhone] = useState("0725678900");
+  const [phone, setPhone] = useState("");
+  const [savedName, setSavedName] = useState("Account");
+  const [savedPhone, setSavedPhone] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -31,8 +33,20 @@ function Profile({
 
         setEmail(user.email || "");
 
-        if (user.user_metadata?.full_name) {
-          setName(user.user_metadata.full_name);
+        const profileName =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          "Account";
+        const profilePhone =
+          user.user_metadata?.phoneNumber ||
+          user.user_metadata?.phone_number ||
+          "";
+
+        if (active) {
+          setName(profileName);
+          setSavedName(profileName);
+          setPhone(profilePhone);
+          setSavedPhone(profilePhone);
         }
 
         // 2. Check Storage first for an uploaded avatar
@@ -99,6 +113,7 @@ function Profile({
         if (memberData && active) {
           if (memberData.member_name) {
             setName(memberData.member_name);
+            setSavedName(memberData.member_name);
           }
 
           if (!resolvedAvatar && memberData.profile_picture) {
@@ -140,9 +155,14 @@ function Profile({
     };
   }, []);
 
-  const handleUpdateName = async () => {
+  const handleSaveProfile = async () => {
     const trimmedName = name.trim();
-    if (!trimmedName) return;
+    const trimmedPhone = phone.trim();
+
+    if (!trimmedName) {
+      toast.error("Name is required.");
+      return;
+    }
 
     try {
       const {
@@ -153,7 +173,11 @@ function Profile({
       if (!user) throw new Error("No authenticated user found.");
 
       const { error: authError } = await supabase.auth.updateUser({
-        data: { name: trimmedName },
+        data: {
+          name: trimmedName,
+          full_name: trimmedName,
+          phoneNumber: trimmedPhone,
+        },
       });
       if (authError) throw authError;
 
@@ -165,11 +189,18 @@ function Profile({
       if (dbError) throw dbError;
 
       setName(trimmedName);
-      toast.success("Name updated!");
+      setPhone(trimmedPhone);
+      setSavedName(trimmedName);
+      setSavedPhone(trimmedPhone);
+      toast.success("Profile updated!");
     } catch (error) {
-      console.error("Error updating profile name:", error);
-      toast.error(`Could not update name: ${error.message}`);
+      toast.error(`Could not update profile: ${error.message}`);
     }
+  };
+
+  const handleCancelProfile = () => {
+    setName(savedName);
+    setPhone(savedPhone);
   };
 
   const handleUpdateAvatar = async (event) => {
@@ -308,7 +339,7 @@ function Profile({
           </h3>
           <div className="flex flex-col">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center w-full max-w-md gap-2 mt-3">
-              <h3 className="text-white text-sm sm:text-base">Name:</h3>
+              <strong className="text-white text-sm sm:text-base">Name:</strong>
 
               <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                 <input
@@ -316,7 +347,6 @@ function Profile({
                   className="bg-transparent text-white outline-none focus:ring-1 focus:ring-white/40 rounded px-2 py-1 w-full sm:w-48 text-sm sm:text-base"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  onBlur={handleUpdateName}
                   onKeyDown={handleKeyDown}
                   type="text"
                   placeholder="example: Johnson"
@@ -328,7 +358,7 @@ function Profile({
               </div>
             </div>
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center w-full max-w-md gap-2 mt-3">
-              <h3 className="text-white text-sm sm:text-base">Phone number:</h3>
+              <strong className="text-white text-sm sm:text-base">Phone number:</strong>
 
               <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                 <input
@@ -337,7 +367,8 @@ function Profile({
                   onChange={(e) => setPhone(e.target.value)}
                   value={phone}
                   type="tel"
-                  placeholder="example: Johnson"
+                  placeholder="e.g. 072 567 8900"
+                  onKeyDown={handleKeyDown}
                 />
 
                 <label
@@ -348,6 +379,23 @@ function Profile({
                 </label>
               </div>
             </div>
+            <div className="flex gap-3 items-center mt-7">
+               <button
+                 type="button"
+                 onClick={handleSaveProfile}
+                 className="py-3 px-6 bg-white rounded-2xl text-sm text-slate-800 hover:-translate-y-1 transition-all duration-200 cursor-pointer focus-within:outline"
+               >
+                 Save
+               </button>
+               <button
+                 type="button"
+                 onClick={handleCancelProfile}
+                 className="py-3 px-6 bg-slate-800 rounded-2xl text-sm text-white hover:-translate-y-1 transition-all duration-200 cursor-pointer focus-within:outline"
+               >
+                 Cancel
+               </button>
+            </div>
+           
           </div>
         </div>
       </div>

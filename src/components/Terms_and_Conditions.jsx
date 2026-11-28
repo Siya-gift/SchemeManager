@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 function Terms_and_Conditions() {
   return (
-    <main className="realative min-h-screen bg-linear-to-b from-[#048553] to-[#0E0019]/96 to-20% px-4 py-10 text-white sm:px-8">
+    <main className="realative min-h-screen bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20% px-4 py-10 text-white sm:px-8">
       <article className="mx-auto max-w-4xl rounded-2xl border border-white/15 bg-white/5 p-6 shadow-xl sm:p-10">
         <header className="mb-8 border-b border-white/15 pb-6">
           <Link
