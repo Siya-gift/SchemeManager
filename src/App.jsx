@@ -52,6 +52,10 @@ import {
   schemeSelected as selectScheme,
 } from "./lib/completeEmailSignup.js";
 import { useLocalStorage } from "./components/LocalStorage.jsx";
+import {
+  toLocalDateInputValue,
+  toLocalDateTimestamp,
+} from "./lib/dateTime.js";
 
 // gsap
 gsap.registerPlugin(Draggable);
@@ -68,9 +72,26 @@ const getDatabaseRowId = (row) =>
     row.method ?? row.type,
   ].join("|");
 
+const getActivityTimestamp = (transaction) => {
+  const dateValues = [
+    transaction.createdAt,
+    transaction.occuredPeriod,
+    transaction.joinedDate,
+    transaction.date,
+  ];
+
+  for (const value of dateValues) {
+    if (value == null || value === "") continue;
+    const timestamp = new Date(value).getTime();
+    if (!Number.isNaN(timestamp)) return timestamp;
+  }
+
+  return 0;
+};
+
 const mapSchemeExpense = (row) => {
   const createdAt = String(row.created_at ?? "");
-  const date = createdAt.slice(0, 10);
+  const date = toLocalDateInputValue(createdAt);
   const databaseId = getDatabaseRowId(row);
 
   return {
@@ -451,45 +472,6 @@ function App() {
     },
   ];
 
-  const [accordionData, setAccordionData] = useState([
-    {
-      userName: "Sam",
-      year: "2026",
-      yearHistory: [
-        { date: "2026-07-16", amount: "500.00", details: "Cash" },
-        { date: "2026-05-16", amount: "500.00", details: "Cash" },
-        { date: "2026-06-16", amount: "500.00", details: "Cash" },
-      ],
-    },
-    {
-      userName: "John",
-      year: "2026",
-      yearHistory: [{ date: "2026-03-16", amount: "1120.00", details: "Cash" }],
-    },
-    {
-      userName: "Vivian",
-      year: "2026",
-      yearHistory: [
-        { date: "2026-03-16", amount: "22200.00", details: "Cash" },
-      ],
-    },
-    {
-      userName: "Paul",
-      year: "2026",
-      yearHistory: [{ date: "2026-03-16", amount: "500.00", details: "Cash" }],
-    },
-    {
-      userName: "Jol",
-      year: "2025",
-      yearHistory: [{ date: "2025-12-16", amount: "500.00", details: "Cash" }],
-    },
-    {
-      userName: "Jol",
-      year: "2026",
-      yearHistory: [],
-    },
-  ]);
-
   const [LatestTransactions, setLatestTransactions] = useState([]);
 
   const [schemes, setSchemes] = useState([]);
@@ -511,7 +493,7 @@ function App() {
         id: getDatabaseRowId(paymentRow),
         amount: Number(paymentRow.amount) || 0,
         method: paymentRow.method ?? "",
-        date: String(paymentRow.created_at ?? "").slice(0, 10),
+        date: toLocalDateInputValue(paymentRow.created_at),
       });
       paymentsByMember.set(memberId, transactions);
     });
@@ -530,6 +512,52 @@ function App() {
       };
     });
   }, [members, schemePaymentRows]);
+  const accordionData = useMemo(() => {
+    const historyByMemberAndYear = new Map();
+
+    schemePaymentRows.forEach((paymentRow) => {
+      if (paymentRow.trans_user_id == null) return;
+
+      const date = toLocalDateInputValue(paymentRow.created_at);
+      const year = date.slice(0, 4);
+      if (!year) return;
+
+      const userId = String(paymentRow.trans_user_id);
+      const key = `${userId}:${year}`;
+      const linkedMember = membersWithPayments.find(
+        (member) => String(member.id) === userId,
+      );
+      const paymentDetails = getPaymentDetails(
+        paymentRow.trans_description ?? "",
+      );
+      const history = historyByMemberAndYear.get(key) || {
+        userId,
+        userName:
+          linkedMember?.memberName ??
+          linkedMember?.user_name ??
+          paymentDetails.memberName,
+        year,
+        yearHistory: [],
+      };
+
+      history.yearHistory.push({
+        id: getDatabaseRowId(paymentRow),
+        date,
+        amount: (Number(paymentRow.amount) || 0).toFixed(2),
+        details: paymentRow.method ?? "",
+      });
+      historyByMemberAndYear.set(key, history);
+    });
+
+    return [...historyByMemberAndYear.values()]
+      .map((history) => ({
+        ...history,
+        yearHistory: history.yearHistory.sort((first, second) =>
+          second.date.localeCompare(first.date),
+        ),
+      }))
+      .sort((first, second) => Number(second.year) - Number(first.year));
+  }, [schemePaymentRows, membersWithPayments]);
   const member_users = membersWithPayments;
   const [searchState, setSearchState] = useState("");
   const [payingMember, setPayingMember] = useState(null);
@@ -780,7 +808,7 @@ function App() {
         .from("schemes_transactions")
         .insert([
           {
-            created_at: date,
+            created_at: toLocalDateTimestamp(date),
             trans_description: `Payment from "${payingMember}" scheme name: ${selectedSchemeName}`,
             amount: numericAmount.toFixed(2),
             method,
@@ -801,8 +829,6 @@ function App() {
       return;
     }
 
-    const paymentYear = date.split("-")[0];
-
     setSchemePaymentRows((currentRows) =>
       applyPaymentRowRealtimeChange(currentRows, {
         eventType: "INSERT",
@@ -813,47 +839,6 @@ function App() {
     setLatestTransactions((prevTransactions) =>
       upsertDatabaseRow(prevTransactions, mapSchemePayment(savedPayment)),
     );
-
-    // 3. Update Accordion History
-    setAccordionData((prevData) => {
-      const existingYearIndex = prevData.findIndex(
-        (item) =>
-          (item.userName || "").toLowerCase() === payingMember.toLowerCase() &&
-          item.year === paymentYear,
-      );
-
-      const newTransaction = {
-        date: date,
-        amount: numericAmount.toFixed(2),
-        details: method,
-      };
-
-      // Year already exists
-      if (existingYearIndex >= 0) {
-        const updatedData = [...prevData];
-
-        updatedData[existingYearIndex] = {
-          ...updatedData[existingYearIndex],
-
-          yearHistory: [
-            newTransaction,
-            ...(updatedData[existingYearIndex].yearHistory || []),
-          ],
-        };
-
-        return updatedData;
-      }
-
-      // New year
-      return [
-        {
-          userName: payingMember,
-          year: paymentYear,
-          yearHistory: [newTransaction],
-        },
-        ...prevData,
-      ];
-    });
 
     toast.success("Payment successful", { className: "notifier_bg" });
   };
@@ -897,7 +882,6 @@ function App() {
 
     const membersToAdd = [];
     const currentDate = new Date().toISOString().split("T")[0];
-    const currentYear = currentDate.split("-")[0];
     const mainMemberName = newMember.trim();
 
     if (mainMemberName && !existingNamesSet.has(mainMemberName.toLowerCase())) {
@@ -1021,15 +1005,6 @@ function App() {
           method: "",
         },
         ...prevTransactions,
-      ]);
-
-      setAccordionData((prev) => [
-        ...prev,
-        ...savedMembers.map((member) => ({
-          userName: member.memberName,
-          year: currentYear,
-          yearHistory: [],
-        })),
       ]);
 
       setNewMember("");
@@ -1501,10 +1476,8 @@ function App() {
 
   const [selectedActivity, setSelectedActivity] = useState(null);
   const getPreviousActivity = (transaction) => {
-    const schemeTransactions = LatestTransactions.filter(
-      (item) =>
-        item.transactionScheme === selectedSchemeName &&
-        item.memberName === transaction.memberName,
+    const schemeTransactions = latestTransactionsForSelectedScheme.filter(
+      (item) => item.memberName === transaction.memberName,
     );
 
     const currentIndex = schemeTransactions.findIndex(
@@ -1541,6 +1514,9 @@ function App() {
 
   const latestTransactionsForSelectedScheme = LatestTransactions.filter(
     (transaction) => transaction.transactionScheme === selectedSchemeName,
+  ).sort(
+    (first, second) =>
+      getActivityTimestamp(second) - getActivityTimestamp(first),
   );
   const currentActivity = selectedActivity?.current;
   const previousActivity = selectedActivity?.previous;
@@ -2241,7 +2217,6 @@ function App() {
     payingMember,
     setPayingMember,
     accordionData,
-    setAccordionData,
     saveMember,
     addMore,
     newMember,
@@ -2490,6 +2465,7 @@ function App() {
 
       setExpenses([]);
       setPayments([]);
+      setSchemePaymentRows([]);
       setLatestTransactions([]);
 
       try {
@@ -2637,8 +2613,7 @@ function App() {
             .reduce(upsertDatabaseRow, latestTransactions)
             .sort(
               (first, second) =>
-                new Date(second.createdAt ?? 0) -
-                new Date(first.createdAt ?? 0),
+                getActivityTimestamp(second) - getActivityTimestamp(first),
             );
         });
       } catch (error) {

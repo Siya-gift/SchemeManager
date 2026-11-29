@@ -32,10 +32,8 @@ function ActivityHistory({
   hasValue,
   formatAmount,
   formatDate,
-  filteredMembers
+  filteredMembers,
 }) {
-
-
   //animations
   const { displayCount, countRef: memberCountRef } = useQuickCount(
     filteredMembers.length,
@@ -44,17 +42,10 @@ function ActivityHistory({
   return (
     <div
       className={`ActivityHistory w-full min-h-screen p-4 md:p-5
-        ${toggleMobileState === 5
-          ? "block"
-          : "hidden"
-        }
-        ${toggleState === 5
-          ? "md:block"
-          : "md:hidden"
-        }
+        ${toggleMobileState === 5 ? "block" : "hidden"}
+        ${toggleState === 5 ? "md:block" : "md:hidden"}
       `}
     >
-
       {/* =====================================================
           HEADER
       ===================================================== */}
@@ -106,7 +97,12 @@ function ActivityHistory({
             >
               <i className="fa-solid fa-calendar-days"></i>
             </span>
-            <Notifications key={`${toggleState}-${toggleMobileState}`} desktopTab={toggleState} mobileTab={toggleMobileState} tabId={5} />
+            <Notifications
+              key={`${toggleState}-${toggleMobileState}`}
+              desktopTab={toggleState}
+              mobileTab={toggleMobileState}
+              tabId={5}
+            />
           </div>
         </div>
       </div>
@@ -128,76 +124,74 @@ function ActivityHistory({
         </h2>
 
         <div className="flex-1 overflow-hidden">
-
           <ul
             className="glass-scroll text-md
             h-full overflow-auto pr-2"
           >
-
             {/* Fix: Added optional chaining (?.) and an array fallback (|| []) to avoid undefined crashes */}
-{(latestTransactionsForSelectedScheme || []).length === 0 ? (
-  <div
-    className="text-center text-white/50
-    py-10 w-full h-full
-    flex justify-center items-center
-    flex-col gap-2"
-  >
-    <div className="text-9xl">
-      <i className="fa-solid fa-hourglass-start"></i>
-    </div>
+            {(latestTransactionsForSelectedScheme || []).length === 0 ? (
+              <div
+                className="text-center text-white/50
+                py-10 w-full h-full
+                flex justify-center items-center
+                flex-col gap-2"
+              >
+                <div className="text-9xl">
+                  <i className="fa-solid fa-hourglass-start"></i>
+                </div>
 
-    <p>
-      No transactions
-      <br />
-      available
-    </p>
-  </div>
-) : (
-  (latestTransactionsForSelectedScheme || []).map((transaction, idx) => (
-    <li
-      key={idx}
-      className="flex items-center
+                <p>
+                  No transactions
+                  <br />
+                  available
+                </p>
+              </div>
+            ) : (
+              (latestTransactionsForSelectedScheme || []).map(
+                (transaction, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-center
       justify-between
       border-b border-white/10
       py-3 w-full
-      hover:bg-white/10
+      hover:bg-white/10 
       transition-all cursor-pointer
       px-2 rounded-lg
       hover:text-white gap-2"
-      onClick={() => logDetailsModalWithValues(transaction)}
-    >
-      {/* OCCURRED PERIOD */}
-      <p
-        className="text-white/70 text-sm
+                    onClick={() => logDetailsModalWithValues(transaction)}
+                  >
+                    {/* OCCURRED PERIOD */}
+                    <p
+                      className="text-white/70 text-sm
         w-24 md:w-1/4
         shrink-0 text-left"
-      >
-        {transaction.occuredPeriod}
-      </p>
+                    >
+                      {transaction.occuredPeriod}
+                    </p>
 
-      {/* DESCRIPTION */}
-      <p
-        className="text-white/90 text-sm
+                    {/* DESCRIPTION */}
+                    <p
+                      className="text-white/90 text-sm
         text-left flex-1 truncate"
-      >
-        {transaction.description}
-      </p>
+                    >
+                      {transaction.description}
+                    </p>
 
-      {/* AMOUNT */}
-      <p
-        className="text-white/90 text-sm
+                    {/* AMOUNT */}
+                    <p
+                      className="text-white/90 text-sm
         shrink-0 text-right
         whitespace-nowrap"
-      >
-        {hasValue(transaction.amount)
-          ? formatAmount(transaction.amount)
-          : transaction.memberName}
-      </p>
-    </li>
-  ))
-)}
-
-
+                    >
+                      {hasValue(transaction.amount)
+                        ? formatAmount(transaction.amount)
+                        : transaction.memberName}
+                    </p>
+                  </li>
+                ),
+              )
+            )}
           </ul>
         </div>
       </div>
@@ -212,9 +206,7 @@ function ActivityHistory({
         justify-center items-center
         py-5 px-6 glass text-white mt-20"
       >
-        <p>
-          All rights reserved &copy; 2026
-        </p>
+        <p>All rights reserved &copy; 2026</p>
       </div>
 
       {/* =====================================================
@@ -222,12 +214,10 @@ function ActivityHistory({
       ===================================================== */}
 
       {logDetailsModal && (
-
         <div
           className="fixed z-50 top-0 left-0
                     bg-black/50 h-screen w-screen"
         >
-
           <div
             className="fixed top-1/2 left-1/2
                         -translate-y-1/2
@@ -240,7 +230,6 @@ function ActivityHistory({
                         backdrop-blur-md
                         z-9999"
           >
-
             {/* =================================================
                             MODAL HEADER
                         ================================================= */}
@@ -249,21 +238,15 @@ function ActivityHistory({
               className="flex justify-between
                              items-center w-full text-white"
             >
-
-              <h1 className="text-2xl">
-                Log Details
-              </h1>
+              <h1 className="text-2xl">Log Details</h1>
 
               <p
                 className="font-bold text-2xl
                                 cursor-pointer"
-                onClick={() =>
-                  setLogDetailsModal(false)
-                }
+                onClick={() => setLogDetailsModal(false)}
               >
                 &times;
               </p>
-
             </div>
 
             {/* =================================================
@@ -276,14 +259,11 @@ function ActivityHistory({
                             rounded-2xl
                             mt-6 mb-3 p-3"
             >
-
               <div
                 className="w-full flex
                                 justify-between mb-3"
               >
-
                 <div className="flex flex-col">
-
                   {/* MEMBER */}
 
                   <h2
@@ -299,31 +279,21 @@ function ActivityHistory({
                     className="text-xs
                                         text-white/70"
                   >
-                    <span className="font-bold">
-                      Description:
-                    </span>{" "}
+                    <span className="font-bold">Description:</span>{" "}
                     {currentActivity?.description}
                   </p>
 
                   {/* CURRENT AMOUNT */}
 
-                  {hasValue(
-                    currentActivity?.amount
-                  ) && (
-
-                      <p
-                        className="text-xs
+                  {hasValue(currentActivity?.amount) && (
+                    <p
+                      className="text-xs
                                                 text-white/70"
-                      >
-                        <span className="font-bold">
-                          Amount:
-                        </span>{" "}
-                        {formatAmount(
-                          currentActivity?.amount
-                        )}
-                      </p>
-
-                    )}
+                    >
+                      <span className="font-bold">Amount:</span>{" "}
+                      {formatAmount(currentActivity?.amount)}
+                    </p>
+                  )}
 
                   {/* JOINED DATE */}
 
@@ -331,14 +301,9 @@ function ActivityHistory({
                     className="text-xs
                                          text-white/70"
                   >
-                    <span className="font-bold">
-                      Joined Date:
-                    </span>{" "}
-                    {formatDate(
-                      currentActivity?.joinedDate
-                    )}
+                    <span className="font-bold">Joined Date:</span>{" "}
+                    {formatDate(currentActivity?.joinedDate)}
                   </p>
-
                 </div>
 
                 {/* OCCURRED PERIOD */}
@@ -350,7 +315,6 @@ function ActivityHistory({
                 >
                   {currentActivity?.occuredPeriod}
                 </p>
-
               </div>
 
               {/* =================================================
@@ -358,7 +322,6 @@ function ActivityHistory({
                             ================================================= */}
 
               <div className="overflow-x-auto">
-
                 <table
                   className="w-full
                                     bg-white
@@ -367,11 +330,8 @@ function ActivityHistory({
                                     rounded-xl
                                     overflow-hidden"
                 >
-
                   <thead>
-
                     <tr>
-
                       <th
                         className="bg-gray-50
                                                 text-xs font-semibold
@@ -401,59 +361,41 @@ function ActivityHistory({
                       >
                         New Value
                       </th>
-
                     </tr>
-
                   </thead>
 
                   <tbody>
-
                     {/* =================================================
                                             AMOUNT
                                         ================================================= */}
 
-                    {hasValue(
-                      currentActivity?.amount
-                    ) && (
-
-                        <tr
-                          className="hover:bg-gray-50
+                    {hasValue(currentActivity?.amount) && (
+                      <tr
+                        className="hover:bg-gray-50
                                                     text-gray-900"
-                        >
-
-                          <td
-                            className="p-3
+                      >
+                        <td
+                          className="p-3
                                                         font-semibold"
-                          >
-                            Amount
-                          </td>
+                        >
+                          Amount
+                        </td>
 
-                          {/* OLD */}
+                        {/* OLD */}
 
-                          <td className="p-3">
+                        <td className="p-3">
+                          {previousActivity && previousActivity.amount !== ""
+                            ? formatAmount(previousActivity.amount)
+                            : "None"}
+                        </td>
 
-                            {previousActivity && previousActivity.amount !== ""
-                              ? formatAmount(
-                                previousActivity.amount
-                              )
-                              : "None"}
+                        {/* NEW */}
 
-                          </td>
-
-                          {/* NEW */}
-
-                          <td className="p-3">
-
-                            {formatAmount(
-                              currentActivity?.amount
-                            )}
-
-                          </td>
-
-                        </tr>
-
-                      )}
-
+                        <td className="p-3">
+                          {formatAmount(currentActivity?.amount)}
+                        </td>
+                      </tr>
+                    )}
 
                     {/* =================================================
                                             MEMBER / VALUE
@@ -461,13 +403,13 @@ function ActivityHistory({
 
                     {!hasValue(currentActivity?.amount) && (
                       <tr className="hover:bg-gray-50 text-gray-900">
-                        <td className="p-3 font-semibold">
-                          Value
-                        </td>
+                        <td className="p-3 font-semibold">Value</td>
 
                         {/* OLD */}
                         <td className="p-3">
-                          {currentActivity?.oldMemberName || previousActivity?.memberName || "None"}
+                          {currentActivity?.oldMemberName ||
+                            previousActivity?.memberName ||
+                            "None"}
                         </td>
 
                         {/* NEW */}
@@ -481,13 +423,10 @@ function ActivityHistory({
                                             DATE
                                         ================================================= */}
                     {hasValue(currentActivity?.occuredPeriod) && (
-
-
                       <tr
                         className="hover:bg-gray-50
                                                 text-gray-900"
                       >
-
                         <td
                           className="p-3
                                                     font-semibold"
@@ -498,69 +437,50 @@ function ActivityHistory({
                         {/* OLD DATE */}
 
                         <td className="p-3">
-
-                          {previousActivity?.occuredPeriod || "None" || currentActivity?.occuredPeriod}
-
+                          {previousActivity?.occuredPeriod ||
+                            "None" ||
+                            currentActivity?.occuredPeriod}
                         </td>
 
                         {/* NEW DATE */}
 
                         <td className="p-3">
-
                           {currentActivity?.occuredPeriod || "None"}
-
                         </td>
-
                       </tr>
-
                     )}
 
                     {/* =================================================
                                             METHOD
                                         ================================================= */}
 
-                    {hasValue(
-                      currentActivity?.amount
-                    ) && (
-
-                        <tr
-                          className="hover:bg-gray-50
+                    {hasValue(currentActivity?.amount) && (
+                      <tr
+                        className="hover:bg-gray-50
                         text-gray-900"
-                        >
-
-                          <td
-                            className="p-3
+                      >
+                        <td
+                          className="p-3
                           font-semibold"
-                          >
-                            Method
-                          </td>
+                        >
+                          Method
+                        </td>
 
-                          {/* OLD METHOD */}
+                        {/* OLD METHOD */}
 
-                          <td className="p-3">
+                        <td className="p-3">
+                          {previousActivity?.method || "None"}
+                        </td>
 
-                            {previousActivity
-                              ?.method || "None"}
+                        {/* NEW METHOD */}
 
-                          </td>
-
-                          {/* NEW METHOD */}
-
-                          <td className="p-3">
-
-                            {currentActivity
-                              ?.method || "None"}
-
-                          </td>
-
-                        </tr>
-
-                      )}
-
+                        <td className="p-3">
+                          {currentActivity?.method || "None"}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
-
                 </table>
-
               </div>
             </div>
 
@@ -575,17 +495,13 @@ function ActivityHistory({
                             bg-white/40
                             cursor-pointer
                             hover:bg-white/30"
-              onClick={() =>
-                setLogDetailsModal(false)
-              }
+              onClick={() => setLogDetailsModal(false)}
             >
               Close
             </button>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }

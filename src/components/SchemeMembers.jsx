@@ -32,7 +32,6 @@ function SchemeMembers({
   payingMember,
   setPayingMember,
   accordionData,
-  setAccordionData,
   saveMember,
   updateMember,
   setNewMember,
@@ -354,20 +353,10 @@ function SchemeMembers({
     setPaymentHistoryModal(true);
   };
 
-  //Payment history Accordion
-  //first payment should be january and if not it'll create empty properties
-  //with no values, this is to ensure the accordion always has something to
-  // map through and display even if no payments have been made in that year
   const [openIndex, setOpenIndex] = useState(0);
   const toggleAccordion = (index) => {
     setOpenIndex(openIndex === index ? null : index);
   };
-
-  // Inside your PaymentHistoryModal component
-  const filteredData = accordionData.filter(
-    (item) => item.userName === payingMember,
-  );
-  //-------------------------------------------------------------------
 
   const formatDate = (dateString, format = { month: "long" }) => {
     if (!dateString || dateString === "") return "-";
@@ -379,7 +368,8 @@ function SchemeMembers({
     const currentYear = new Date().getFullYear();
     const memberData = data.filter(
       (item) =>
-        item.userName === payingMember && parseInt(item.year) === currentYear,
+        String(item.userId) === String(payingMemberId) &&
+        parseInt(item.year) === currentYear,
     );
     setPDFdata(memberData);
     setShowPdf(!showPdf);
@@ -1601,8 +1591,7 @@ function SchemeMembers({
               {(() => {
                 const memberHistory = accordionData.filter(
                   (item) =>
-                    (item.userName || "").toLowerCase() ===
-                    (payingMember || "").toLowerCase(),
+                    String(item.userId) === String(payingMemberId),
                 );
 
                 const hasTransactions = memberHistory.some(
@@ -1622,10 +1611,7 @@ function SchemeMembers({
                   );
                 }
 
-                return memberHistory
-                  .slice()
-                  .reverse()
-                  .map((item, index) => {
+                return memberHistory.map((item, index) => {
                     const query = searchHistory.toLowerCase().trim();
                     const isOpen = openIndex === index;
 
@@ -1716,7 +1702,7 @@ function SchemeMembers({
                                   {visibleRows.length > 0 ? (
                                     visibleRows.map((h, i) => (
                                       <tr
-                                        key={i}
+                                        key={h.id ?? i}
                                         className="hover:bg-gray-50 text-gray-900"
                                       >
                                         <td className="px-6 py-4">
@@ -1794,7 +1780,7 @@ function SchemeMembers({
                               {visibleRows.length > 0 ? (
                                 visibleRows.map((h, i) => (
                                   <div
-                                    key={i}
+                                    key={h.id ?? i}
                                     className="bg-white rounded-lg p-4 border border-gray-200 shadow-sm text-gray-600 space-y-2"
                                   >
                                     <div className="flex justify-between border-b pb-2">

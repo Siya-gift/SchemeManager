@@ -103,7 +103,6 @@ function System({ dashboardProps }) {
     payingMember,
     setPayingMember,
     accordionData,
-    setAccordionData,
     saveMember,
     addMore,
     newMember,
@@ -205,7 +204,7 @@ function System({ dashboardProps }) {
           formattedDate={formattedDate} schemes={schemes} updateScheme={updateScheme} deleteScheme={deleteScheme} schemeSelected={schemeSelected} schemeSelectedState={schemeSelectedState}
           setSchemeSelectedState={setSchemeSelectedState} selectedSchemeName={selectedSchemeName} allMembers={allMembers} handleConfirmPayment={handleConfirmPayment}
           totalSchemeYearlyContribution={totalSchemeYearlyContribution} filteredMembers={filteredMembers} members={members} searchState={searchState}
-          setSearchState={setSearchState} payingMember={payingMember} setPayingMember={setPayingMember} accordionData={accordionData} setAccordionData={setAccordionData}
+          setSearchState={setSearchState} payingMember={payingMember} setPayingMember={setPayingMember} accordionData={accordionData}
           saveMember={saveMember} addMore={addMore} newMember={newMember} setNewMember={setNewMember} isAddMember={isAddMember} setIsAddMember={setIsAddMember} setPaymentMethod={setPaymentMethod}
           getMemberStatus={getMemberStatus} toast={toast} setLatestTransactions={setLatestTransactions} updateMember={updateMember} isEditMember={isEditMember} setIsEditMember={setIsEditMember} dash_schemes={dash_schemes}
         />

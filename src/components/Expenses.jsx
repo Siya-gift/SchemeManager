@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
 import { useQuickCount } from "../hooks/useQuickCount";
 import { supabase } from "../lib/supabaseClient";
+import { toLocalDateTimestamp } from "../lib/dateTime";
 
 function Expenses({
   filteredMembers,
@@ -108,14 +109,14 @@ function Expenses({
             description: expenseToAdd.description,
             type: expenseToAdd.type,
             category: expenseToAdd.category,
-            created_at: expenseToAdd.date,
+            created_at: toLocalDateTimestamp(expenseToAdd.date),
             month: expenseToAdd.month,
             amount: Number(expenseToAdd.amount).toFixed(2),
             scheme: expenseToAdd.schemeName,
             member_id: user.id,
           },
         ])
-        .select("id")
+        .select("id, created_at")
         .single();
 
       if (error) throw error;
@@ -133,6 +134,7 @@ function Expenses({
       ...expenseToAdd,
       id: savedExpense.id,
       databaseId: savedExpense.id,
+      createdAt: savedExpense.created_at,
     };
     const upsertSavedExpense = (currentExpenses) => [
       savedExpenseToAdd,
@@ -173,7 +175,7 @@ function Expenses({
         amount: `${expenseToAdd.amount.toLocaleString("en-ZA", { style: "currency", currency: "ZAR" })}`,
         method: `${expenseToAdd.type}`,
         joinedDate: `${expenseToAdd.date}`,
-        createdAt: expenseToAdd.date,
+        createdAt: savedExpense.created_at,
       },
       ...prevTransactions.filter(
         (transaction) =>
@@ -364,7 +366,7 @@ function Expenses({
             description: updatedExpense.description,
             type: updatedExpense.type,
             category: updatedExpense.category,
-            created_at: updatedExpense.date,
+            created_at: toLocalDateTimestamp(updatedExpense.date),
             month: updatedExpense.month,
             amount: updatedExpense.amount.toFixed(2),
           })
