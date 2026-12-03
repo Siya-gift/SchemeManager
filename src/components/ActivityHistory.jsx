@@ -180,9 +180,13 @@ function ActivityHistory({
 
                     {/* AMOUNT */}
                     <p
-                      className="text-white/90 text-sm
+                      className={`${transaction.sourceTable !== "schemes_expenses"
+                        ? "text-white"
+                        : String(transaction.type ?? transaction.method ?? "").trim().toLowerCase() === "refund / credit (inflow)"
+                          ? "text-green-500"
+                          : "text-red-500"} text-sm
         shrink-0 text-right
-        whitespace-nowrap"
+        whitespace-nowrap`}
                     >
                       {hasValue(transaction.amount)
                         ? formatAmount(transaction.amount)

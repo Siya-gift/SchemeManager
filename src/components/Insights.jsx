@@ -4,7 +4,7 @@ import SchemeSummaryReport from "../invoice/SchemeSummaryRpt";
 import Notifications from "./Notifications";
 import { useQuickCount } from "../hooks/useQuickCount";
 
-function Insights({ toggleState, toggleMobileState, formattedDate, openCalender, filteredMembers, selectedSchemeName, schemes }) {
+function Insights({ toggleState, toggleMobileState, formattedDate, openCalender, filteredMembers, selectedSchemeName, schemes, financialData }) {
 
   const [showPdf, setShowPdf] = useState(false);
 
@@ -143,6 +143,18 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
       const { displayCount, countRef: memberCountRef } = useQuickCount(
         filteredMembers.length,
       );
+
+  const openingBal = Number(activeScheme?.startingBal) || 0;
+
+  const totalCollected = filteredMembers.reduce((acc, member) => acc + (Number(member.totPaid) || 0), 0);
+
+  const currentNetPosition =
+    openingBal +
+    totalCollected -
+    (Number(financialData?.moneyOut) || 0) +
+    (Number(financialData?.moneyIn) || 0);
+
+
 
   return (
     <div className={`Insights w-full min-h-screen p-4 md:p-5 ${toggleMobileState === 4 ? "block" : "hidden"} ${toggleState === 4 ? "md:block" : "md:hidden"} `}>
@@ -332,10 +344,13 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
             >
               <SchemeSummaryReport
                 data={pdfDataList}
+                openingBalance={openingBal}
+                currentNetPosition={currentNetPosition}
                 totalOutstanding={totalOutstandingAmount}
                 complianceRate={complianceRatePercentage}
                 totalBeneficiaries={filteredMembers.length}
                 selectedSchemeName={selectedSchemeName}
+                totalCollected={totalCollected}
               />
             </div>
           </div>
