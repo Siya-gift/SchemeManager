@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import luffyImg from "../images/PP_empty_icon.jpg";
 import pen_edit from "../images/pen_edit.svg";
 import { supabase } from "../lib/supabaseClient.js";
 import { getAuthUserDisplayName } from "../lib/authUserName.js";
 import toast from "react-hot-toast";
+import SavingButton from "./SavingButton";
 
 function Profile({
   toggleState,
@@ -17,6 +18,10 @@ function Profile({
   const [phone, setPhone] = useState("");
   const [savedName, setSavedName] = useState("Account");
   const [savedPhone, setSavedPhone] = useState("");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const savingProfileRef = useRef(false);
+  const uploadingAvatarRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -156,6 +161,8 @@ function Profile({
   }, []);
 
   const handleSaveProfile = async () => {
+    if (savingProfileRef.current) return;
+
     const trimmedName = name.trim();
     const trimmedPhone = phone.trim();
 
@@ -164,6 +171,8 @@ function Profile({
       return;
     }
 
+    savingProfileRef.current = true;
+    setIsSavingProfile(true);
     try {
       const {
         data: { user },
@@ -195,6 +204,9 @@ function Profile({
       toast.success("Profile updated!");
     } catch (error) {
       toast.error(`Could not update profile: ${error.message}`);
+    } finally {
+      savingProfileRef.current = false;
+      setIsSavingProfile(false);
     }
   };
 
@@ -205,15 +217,19 @@ function Profile({
 
   const handleUpdateAvatar = async (event) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file || uploadingAvatarRef.current) return;
 
+    uploadingAvatarRef.current = true;
+    setIsUploadingAvatar(true);
     try {
       // 1. Get the currently authenticated user
       const {
         data: { user },
         error: userError,
       } = await supabase.auth.getUser();
-      if (userError || !user) throw userError;
+      if (userError || !user) {
+        throw userError || new Error("No authenticated user found.");
+      }
 
       // 2. Create a unique file path (e.g., "user-id/1731880000.png")
       const fileExt = file.name.split(".").pop();
@@ -247,9 +263,13 @@ function Profile({
 
       // Optional: Update local React state so the UI refreshes immediately
       setUserProfilePicture(publicUrl);
-      console.log("Avatar updated successfully!");
+      toast.success("Avatar updated!");
     } catch (error) {
-      console.error("Error updating avatar:", error.message);
+      toast.error(`Could not update avatar: ${error.message}`);
+    } finally {
+      uploadingAvatarRef.current = false;
+      setIsUploadingAvatar(false);
+      event.target.value = "";
     }
   };
 
@@ -291,12 +311,16 @@ function Profile({
                 type="file"
                 accept="image/*"
                 onChange={handleUpdateAvatar}
+                disabled={isUploadingAvatar}
                 className="hidden"
               />
 
               <label
                 htmlFor="avatar-input"
-                className="group relative cursor-pointer block rounded-full overflow-hidden"
+                aria-disabled={isUploadingAvatar}
+                className={`group relative block rounded-full overflow-hidden ${
+                  isUploadingAvatar ? "cursor-not-allowed" : "cursor-pointer"
+                }`}
               >
                 <img
                   src={userProfilePicture ? userProfilePicture : luffyImg}
@@ -305,27 +329,45 @@ function Profile({
                 />
 
                 {/* Hover Plus Overlay */}
-                <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                  <svg
-                    xmlns="http://w3.org"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-8 h-8 text-white/90 transition-all duration-200"
-                  >
-                    <path d="M5 12h14" />
-                    <path d="M12 5v14" />
-                  </svg>
+                <div className={`absolute inset-0 flex items-center justify-center bg-black/50 transition-opacity duration-200 ${
+                  isUploadingAvatar
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100"
+                }`}>
+                  {isUploadingAvatar ? (
+                    <div className="dot-loader" role="status" aria-label="Saving">
+                      <span className="dot"></span>
+                      <span className="dot"></span>
+                      <span className="dot"></span>
+                      <span className="dot"></span>
+                    </div>
+                  ) : (
+                    <svg
+                      xmlns="http://w3.org"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="w-8 h-8 text-white/90 transition-all duration-200"
+                    >
+                      <path d="M5 12h14" />
+                      <path d="M12 5v14" />
+                    </svg>
+                  )}
                 </div>
               </label>
 
               {/* Always-Visible Pen Badge */}
               <label
                 htmlFor="avatar-input"
-                className="absolute bottom-1 right-1 bg-neutral-800 hover:bg-neutral-700 p-2 rounded-full border border-white/20 cursor-pointer shadow-md transition"
+                aria-disabled={isUploadingAvatar}
+                className={`absolute bottom-1 right-1 bg-neutral-800 hover:bg-neutral-700 p-2 rounded-full border border-white/20 shadow-md transition ${
+                  isUploadingAvatar
+                    ? "cursor-not-allowed opacity-60"
+                    : "cursor-pointer"
+                }`}
               >
                 <img src={pen_edit} alt="Edit avatar" className="w-4 h-4" />
               </label>
@@ -380,13 +422,14 @@ function Profile({
               </div>
             </div>
             <div className="flex gap-3 items-center mt-7">
-               <button
+               <SavingButton
                  type="button"
                  onClick={handleSaveProfile}
+                 loading={isSavingProfile}
                  className="py-3 px-6 bg-white rounded-2xl text-sm text-slate-800 hover:-translate-y-1 transition-all duration-200 cursor-pointer focus-within:outline"
                >
                  Save
-               </button>
+               </SavingButton>
                <button
                  type="button"
                  onClick={handleCancelProfile}

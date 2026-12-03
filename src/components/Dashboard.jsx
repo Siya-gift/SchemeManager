@@ -10,6 +10,8 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
 import { useQuickCount } from "../hooks/useQuickCount";
+import SavingButton from "./SavingButton";
+import DateModeBadge from "./DateModeBadge";
 
 function Dashboard({
   schemeLoadBtn,
@@ -19,6 +21,10 @@ function Dashboard({
   setOverlayer,
   openCalender,
   formattedDate,
+  dateMode,
+  asOfDate,
+  isProjectedDate,
+  projectedContributions,
   schemes,
   setSchemes,
   schemeSelected,
@@ -190,7 +196,7 @@ function Dashboard({
     );
 
   const computedMembers = useMemo(() => {
-    const today = new Date();
+    const today = asOfDate ?? new Date();
     const threeMonthsAgo = new Date(today);
     threeMonthsAgo.setMonth(today.getMonth() - 3);
 
@@ -233,12 +239,12 @@ function Dashboard({
         isRisk,
       };
     });
-  }, [membersInArrears, activeScheme]);
+  }, [membersInArrears, activeScheme, asOfDate]);
 
   const startingBalance = Number(
     schemes.filter((s) => s.scheme === selectedSchemeName)[0]?.startingBal,
   );
-  const asOfDate = new Date(
+  const schemeStartingDate = new Date(
     schemes.filter((s) => s.scheme === selectedSchemeName)[0]?.date,
   );
 
@@ -253,6 +259,7 @@ function Dashboard({
 
   const calculatedBalance =
     Number(TotalCollectionsMinusMonthlyExpenses || 0) +
+    Number(projectedContributions || 0) +
     Number(
       schemes.find((s) => s.scheme === selectedSchemeName)?.startingBal || 0,
     );
@@ -315,6 +322,7 @@ function Dashboard({
               onClick={openCalender}
             >
               {formattedDate}
+              <DateModeBadge dateMode={dateMode} />
             </h3>
           </div>
           <div className="flex md:justify-end gap-6 md:w-full">
@@ -411,6 +419,13 @@ function Dashboard({
               })}
             </h1>
 
+            {isProjectedDate && (
+              <h3 className="text-[clamp(0.7rem,2vw,0.9rem)] my-3 opacity-80">
+                Projection assumes scheduled member contributions are received,
+                future expenses are not included.
+              </h3>
+            )}
+
             {startingBalance !== 0 && startingBalance !== "0" ? (
               <h3 className="text-[clamp(0.7rem,2vw,0.9rem)] font-2 my-3 opacity-80">
                 <span className="mr-1">
@@ -435,7 +450,7 @@ function Dashboard({
                 )}{" "}
                 <br />
                 {(() => {
-                  const parsedDate = asOfDate ? new Date(asOfDate) : null;
+                  const parsedDate = schemeStartingDate ? new Date(schemeStartingDate) : null;
                   const isValidDate =
                     parsedDate && !isNaN(parsedDate.getTime());
 
@@ -861,12 +876,13 @@ function Dashboard({
               </small>
 
               {/* Save Button */}
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer hover:bg-white/30"
+                loading={schemeLoadBtn}
                 onClick={saveScheme}
               >
-                {schemeLoadBtn ? "Saving..." : "Save"}
-              </button>
+                Save
+              </SavingButton>
             </div>
           </div>
         </div>

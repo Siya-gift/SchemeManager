@@ -3,35 +3,32 @@ import { PDFDownloadLink } from '@react-pdf/renderer';
 import SchemeSummaryReport from "../invoice/SchemeSummaryRpt";
 import Notifications from "./Notifications";
 import { useQuickCount } from "../hooks/useQuickCount";
+import { getContributionDueDates } from "../lib/contributionSchedule.js";
+import { toLocalDateInputValue } from "../lib/dateTime.js";
+import DateModeBadge from "./DateModeBadge";
 
-function Insights({ toggleState, toggleMobileState, formattedDate, openCalender, filteredMembers, selectedSchemeName, schemes, financialData }) {
+function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, openCalender, filteredMembers, selectedSchemeName, schemes, financialData, asOfDate = new Date(), isProjectedDate = false, projectedContributions = 0 }) {
 
   const [showPdf, setShowPdf] = useState(false);
 
   const activeScheme = schemes.find((sName) => sName.scheme === selectedSchemeName);
   const monthlyFee = activeScheme ? parseFloat(activeScheme.monthlyContribution) : 0;
 
-  // 1. Updated to accept a member's individual joined date
+  const asOfDateISO = toLocalDateInputValue(asOfDate);
+  const todayDateISO = toLocalDateInputValue(new Date());
+
   const calculateExpected = (joinedDateStr) => {
-    if (!joinedDateStr) return 0;
+    return getContributionDueDates(joinedDateStr, asOfDateISO).length * monthlyFee;
+  };
 
-    const today = new Date();
-    const joined = new Date(joinedDateStr);
-    if (joined > today) return 0;
+  const getProjectedMemberContribution = (joinedDateStr) => {
+    if (!isProjectedDate) return 0;
 
-    // Calculate difference in months
-    const yearDiff = today.getFullYear() - joined.getFullYear();
-    const monthDiff = today.getMonth() - joined.getMonth();
-    let totalMonths = (yearDiff * 12) + monthDiff;
-
-    // Fix: check if today's day of the month hasn't reached the signup day yet
-    if (today.getMonth() < joined.getMonth()) {
-      totalMonths--;
-    }
-
-    // Include the first month (signup day payment)
-    const expectedCycles = totalMonths + 1;
-    return expectedCycles * monthlyFee;
+    const futureDueDates = getContributionDueDates(
+      joinedDateStr,
+      asOfDateISO,
+    ).filter((dueDate) => dueDate > todayDateISO);
+    return futureDueDates.length * monthlyFee;
   };
 
   // --- Dynamic calculations for the 3 OKR Cards ---
@@ -122,7 +119,9 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
   // Under your existing metrics block, map out the formatted arrays needed for the document:
   const pdfDataList = filteredMembers.map(member => {
     const expectedAmount = calculateExpected(member.joinedDate);
-    const amountOwed = expectedAmount - member.totPaid;
+    const projectedPaid = getProjectedMemberContribution(member.joinedDate);
+    const amountOwed =
+      expectedAmount - (Number(member.totPaid) || 0) - projectedPaid;
     const monthsBehind = monthlyFee > 0 ? Math.max(0, Math.ceil(amountOwed / monthlyFee)) : 0;
     return {
       memberName: member.memberName,
@@ -135,7 +134,7 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
   // Calculate metrics from the document structure
   const totalOutstandingAmount = pdfDataList.reduce((acc, curr) => acc + curr.amountOwed, 0);
   const complianceRatePercentage = filteredMembers.length > 0
-    ? Math.round((filteredMembers.filter(m => (calculateExpected(m.joinedDate) - m.totPaid) <= 0).length / filteredMembers.length) * 100)
+    ? Math.round((pdfDataList.filter((member) => member.amountOwed <= 0).length / filteredMembers.length) * 100)
     : 0;
 
 
@@ -152,7 +151,8 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
     openingBal +
     totalCollected -
     (Number(financialData?.moneyOut) || 0) +
-    (Number(financialData?.moneyIn) || 0);
+    (Number(financialData?.moneyIn) || 0) +
+    (Number(projectedContributions) || 0);
 
 
 
@@ -162,7 +162,7 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
         <h1 className='text-3xl font-bold text-white w-full md:w-auto text-center md:text-left'> Insights </h1>
         <div className='flex flex-wrap justify-center md:justify-end items-center gap-4 text-white mt-4 md:mt-0'>
           <h5 className='text-white/50 text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap'> Filter by date: </h5>
-          <h3 className='text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap'> {formattedDate} </h3>
+          <h3 className='text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap' onClick={openCalender}> {formattedDate} <DateModeBadge dateMode={dateMode} /> </h3>
           <div className="flex md:justify-end gap-6 md:w-full">
             <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
               <p ref={memberCountRef} className="text-sm inline-block">
@@ -346,11 +346,14 @@ function Insights({ toggleState, toggleMobileState, formattedDate, openCalender,
                 data={pdfDataList}
                 openingBalance={openingBal}
                 currentNetPosition={currentNetPosition}
+                totalCollected={totalCollected}
+                asOfDate={asOfDate}
+                isProjectedDate={isProjectedDate}
+                projectedContributions={projectedContributions}
                 totalOutstanding={totalOutstandingAmount}
                 complianceRate={complianceRatePercentage}
                 totalBeneficiaries={filteredMembers.length}
                 selectedSchemeName={selectedSchemeName}
-                totalCollected={totalCollected}
               />
             </div>
           </div>

@@ -190,11 +190,14 @@ export const ReportDocument = ({
   data,
   openingBalance = 0,
   currentNetPosition = 0,
+  asOfDate = new Date(),
+  isProjectedDate = false,
+  projectedContributions = 0,
   totalOutstanding,
   complianceRate,
   totalBeneficiaries,
   selectedSchemeName,
-  totalCollected,
+  totalCollected = 0,
 }) => (
   console.log(data),
   (
@@ -207,8 +210,19 @@ export const ReportDocument = ({
           <Text style={styles.title}>Executive Summary</Text>
           <Text style={styles.subtitle}>{selectedSchemeName}</Text>
           <View style={styles.metaContainer}>
-            <Text>Financial Year: {new Date().getFullYear()} | Current Period: {new Date().toLocaleString("en-ZA", { month: "long" })}</Text>
-            <Text>Report Date: {new Date().toLocaleString("en-ZA", { day: "2-digit", month: "2-digit", year: "numeric" })}, {new Date().toLocaleString("en-ZA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</Text>
+            <Text>
+              Data as of: {asOfDate.toLocaleDateString("en-ZA")} (
+              {isProjectedDate ? "Projected" : "Actual"})
+            </Text>
+            <Text>
+              Report generated: {new Date().toLocaleString("en-ZA", {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </Text>
           </View>
         </View>
 
@@ -226,7 +240,7 @@ export const ReportDocument = ({
             </View>
           </View>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Total Member Collections (YTD)</Text>
+            <Text style={styles.cardTitle}>Actual Member Collections</Text>
             <Text style={styles.cardValue}>
               {totalCollected.toLocaleString("en-ZA", {
                 style: "currency",
@@ -235,7 +249,9 @@ export const ReportDocument = ({
             </Text>
           </View>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Current Net Fund Position</Text>
+            <Text style={styles.cardTitle}>
+              {isProjectedDate ? "Projected Net Fund Position" : "Net Fund Position"}
+            </Text>
             <View style={styles.mt}>
               <Text style={styles.cardValue}>
                 {currentNetPosition.toLocaleString("en-ZA", {
@@ -243,6 +259,16 @@ export const ReportDocument = ({
                   currency: "ZAR",
                 })}
               </Text>
+              {isProjectedDate && (
+                <Text style={styles.cardTitle}>
+                  Includes projected contributions of{" "}
+                  {projectedContributions.toLocaleString("en-ZA", {
+                    style: "currency",
+                    currency: "ZAR",
+                  })}
+                  . Assumes scheduled contributions are received; excludes future expenses.
+                </Text>
+              )}
             </View>
           </View>
         </View>

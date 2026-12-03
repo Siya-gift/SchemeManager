@@ -6,13 +6,20 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
 import { useQuickCount } from "../hooks/useQuickCount";
+import SavingButton from "./SavingButton";
+import DateModeBadge from "./DateModeBadge";
 
 function SchemeMembers({
   schemeLoadBtn,
+  paymentSaving,
+  isSavingMembers,
+  isUpdatingScheme,
+  isDeletingScheme,
   toggleState,
   toggleMobileState,
   openCalender,
   formattedDate,
+  dateMode,
   schemes,
   schemeSelected,
   schemeSelectedState,
@@ -560,8 +567,9 @@ function SchemeMembers({
           <h5 className="text-white/50 text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap">
             Filter by date:
           </h5>
-          <h3 className="text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap">
+          <h3 className="text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap" onClick={openCalender}>
             {formattedDate}
+            <DateModeBadge dateMode={dateMode} />
           </h3>
           <div className="flex md:justify-end gap-6 md:w-full">
             <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
@@ -880,13 +888,14 @@ function SchemeMembers({
               />
             </ul>
 
-            <button
+            <SavingButton
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer
             hover:bg-white/30"
+              loading={isSavingMembers}
               onClick={saveMember}
             >
               Save
-            </button>
+            </SavingButton>
           </div>
         </div>
       )}
@@ -991,13 +1000,14 @@ function SchemeMembers({
               >
                 No
               </button>
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-red-500 cursor-pointer
             hover:bg-red-400"
+                loading={isDeletingScheme}
                 onClick={removeScheme}
               >
                 Yes
-              </button>
+              </SavingButton>
             </div>
           </div>
         </div>
@@ -1139,6 +1149,7 @@ function SchemeMembers({
                 required
                 placeholder={`e.g. Social Club ${new Date().getFullYear()}`}
                 type="text"
+                disabled
                 onChange={handleSchemeInputChangeEdit}
                 value={editSchemeName}
               />
@@ -1244,13 +1255,14 @@ function SchemeMembers({
                 total here and select the month/year it applies to.
               </small>
 
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer
             hover:bg-white/30"
+                loading={isUpdatingScheme}
                 onClick={saveEditedScheme}
               >
                 Save Scheme
-              </button>
+              </SavingButton>
             </div>
           </div>
         </div>
@@ -1316,25 +1328,33 @@ function SchemeMembers({
               </select>
             </div>
 
-            <button
+            <SavingButton
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer hover:bg-white/30"
-              onClick={() => {
+              loading={paymentSaving}
+              onClick={async () => {
                 const amount = newPaymentValue;
                 const method = document.getElementById("payMethod").value;
                 const date = document.getElementById("payDate").value;
 
                 if (amount > 0) {
-                  handleConfirmPayment(amount, method, date, payingMemberId);
-                  setPaymentMethod(method);
-                  setNewPaymentValue("");
-                  setIsPaying(false);
+                  const saved = await handleConfirmPayment(
+                    amount,
+                    method,
+                    date,
+                    payingMemberId,
+                  );
+                  if (saved) {
+                    setPaymentMethod(method);
+                    setNewPaymentValue("");
+                    setIsPaying(false);
+                  }
                 } else {
                   alert("Please enter a valid amount");
                 }
               }}
             >
               Save Payment
-            </button>
+            </SavingButton>
           </div>
         </div>
       )}
@@ -1538,12 +1558,13 @@ function SchemeMembers({
               </small>
 
               {/* Save Button */}
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer hover:bg-white/30"
+                loading={schemeLoadBtn}
                 onClick={saveScheme}
               >
-                {schemeLoadBtn ? "Saving..." : "Save"}
-              </button>
+                Save
+              </SavingButton>
             </div>
           </div>
         </div>

@@ -56,6 +56,7 @@ import {
   toLocalDateInputValue,
   toLocalDateTimestamp,
 } from "./lib/dateTime.js";
+import { getContributionDueDates } from "./lib/contributionSchedule.js";
 
 // gsap
 gsap.registerPlugin(Draggable);
@@ -367,6 +368,16 @@ function App() {
   const [toggleMobileState, settoggleMobileState] = useState(1);
 
   const [value, onChange] = useState(new Date());
+  const asOfDateISO = toLocalDateInputValue(value);
+  const todayDateISO = toLocalDateInputValue(new Date());
+  const actualDateCutoffISO =
+    asOfDateISO < todayDateISO ? asOfDateISO : todayDateISO;
+  const isProjectedDate = asOfDateISO > todayDateISO;
+  const dateMode = isProjectedDate
+    ? "Projected"
+    : asOfDateISO < todayDateISO
+      ? "Historical"
+      : "Today";
   const formattedDate = value.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
@@ -481,6 +492,17 @@ function App() {
     "selected-scheme-name",
     "",
   );
+  useEffect(() => {
+    const schemeStartDate = toLocalDateInputValue(
+      schemes.find((scheme) => scheme.scheme === selectedSchemeName)?.date,
+    );
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(schemeStartDate) &&
+      asOfDateISO < schemeStartDate
+    ) {
+      onChange(new Date(`${schemeStartDate}T00:00:00`));
+    }
+  }, [schemes, selectedSchemeName, asOfDateISO]);
   const [members, setMembers] = useState(() => allMembers);
   const [schemePaymentRows, setSchemePaymentRows] = useState([]);
   const membersWithPayments = useMemo(() => {
@@ -489,29 +511,44 @@ function App() {
       if (paymentRow.trans_user_id == null) return;
       const memberId = String(paymentRow.trans_user_id);
       const transactions = paymentsByMember.get(memberId) || [];
+      const date = toLocalDateInputValue(paymentRow.created_at);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > actualDateCutoffISO) {
+        return;
+      }
+
       transactions.push({
         id: getDatabaseRowId(paymentRow),
         amount: Number(paymentRow.amount) || 0,
         method: paymentRow.method ?? "",
-        date: toLocalDateInputValue(paymentRow.created_at),
+        date,
       });
       paymentsByMember.set(memberId, transactions);
     });
 
     return members.map((member) => {
       const linkedTransactions = paymentsByMember.get(String(member.id));
-      if (!linkedTransactions?.length) return member;
+      const transactionHistory =
+        linkedTransactions ?? (Array.isArray(member.transactions) ? member.transactions : null);
+      if (!transactionHistory) return member;
+
+      const transactions = transactionHistory.filter((transaction) => {
+        const transactionDate = toLocalDateInputValue(transaction.date);
+        return (
+          /^\d{4}-\d{2}-\d{2}$/.test(transactionDate) &&
+          transactionDate <= actualDateCutoffISO
+        );
+      });
 
       return {
         ...member,
-        transactions: linkedTransactions,
-        totPaid: linkedTransactions.reduce(
-          (total, transaction) => total + transaction.amount,
+        transactions,
+        totPaid: transactions.reduce(
+          (total, transaction) => total + (Number(transaction.amount) || 0),
           0,
         ),
       };
     });
-  }, [members, schemePaymentRows]);
+  }, [members, schemePaymentRows, actualDateCutoffISO]);
   const accordionData = useMemo(() => {
     const historyByMemberAndYear = new Map();
 
@@ -519,6 +556,10 @@ function App() {
       if (paymentRow.trans_user_id == null) return;
 
       const date = toLocalDateInputValue(paymentRow.created_at);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > actualDateCutoffISO) {
+        return;
+      }
+
       const year = date.slice(0, 4);
       if (!year) return;
 
@@ -557,11 +598,15 @@ function App() {
         ),
       }))
       .sort((first, second) => Number(second.year) - Number(first.year));
-  }, [schemePaymentRows, membersWithPayments]);
+  }, [schemePaymentRows, membersWithPayments, actualDateCutoffISO]);
   const member_users = membersWithPayments;
   const [searchState, setSearchState] = useState("");
   const [payingMember, setPayingMember] = useState(null);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const paymentSavingRef = useRef(false);
   const [newMember, setNewMember] = useState("");
+  const [isSavingMembers, setIsSavingMembers] = useState(false);
+  const savingMembersRef = useRef(false);
   const [isAddMember, setIsAddMember] = useState(false);
   const [membersBehindStatus, setMembersBehindStatus] = useState("");
 
@@ -573,6 +618,7 @@ function App() {
   const [newSchemeYear, setNewSchemeYear] = useState(new Date().getFullYear());
 
   const filteredExpenses = newExpenses.filter((expense) => {
+    const expenseDate = toLocalDateInputValue(expense.date);
     const monthQuery = selectedMonth.toLowerCase().trim();
     const catQuery = selectedCat.toLowerCase().trim();
     const schemeNameQuery = selectedSchemeName;
@@ -584,19 +630,62 @@ function App() {
       catQuery === "all categories" ||
       expense.category.toLowerCase().includes(catQuery);
     const matchesSchemeName = expense.schemeName === schemeNameQuery;
+    const matchesAsOfDate =
+      /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) &&
+      expenseDate <= actualDateCutoffISO;
 
-    return matchesMonth && matchesCategory && matchesSchemeName;
+    return matchesMonth && matchesCategory && matchesSchemeName && matchesAsOfDate;
   });
+  const asOfFinancialData = newExpenses
+    .filter((expense) => {
+      const expenseDate = toLocalDateInputValue(expense.date);
+      return (
+        expense.schemeName === selectedSchemeName &&
+        /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) &&
+        expenseDate <= actualDateCutoffISO
+      );
+    })
+    .reduce(
+      (totals, expense) => {
+        const type = expense.type?.trim().toLowerCase();
+        const amount = Number(expense.amount) || 0;
+        if (type === "refund / credit (inflow)") {
+          totals.moneyIn += amount;
+        } else {
+          totals.moneyOut += amount;
+        }
+        return totals;
+      },
+      { moneyIn: 0, moneyOut: 0 },
+    );
 
   const filteredMembers = membersWithPayments.filter((member) => {
     const memberSchemeName = member.schemeName ?? member.scheme_name;
     const memberName = member.memberName ?? member.user_name ?? "";
+    const joinedDate = toLocalDateInputValue(member.joinedDate);
+    const joinedByAsOfDate =
+      !/^\d{4}-\d{2}-\d{2}$/.test(joinedDate) || joinedDate <= asOfDateISO;
 
     return (
       memberSchemeName === selectedSchemeName &&
+      joinedByAsOfDate &&
       memberName.toLowerCase().includes(searchState.toLowerCase())
     );
   });
+
+  const projectedContributions = isProjectedDate
+    ? filteredMembers.reduce((total, member) => {
+        const scheme = schemes.find(
+          (item) => item.scheme === (member.schemeName ?? member.scheme_name),
+        );
+        const monthlyFee = Number(scheme?.monthlyContribution) || 0;
+        const futureDueDates = getContributionDueDates(
+          member.joinedDate,
+          asOfDateISO,
+        ).filter((dueDate) => dueDate > todayDateISO);
+        return total + monthlyFee * futureDueDates.length;
+      }, 0)
+    : 0;
 
   const schemeSelected = (idx, schemeName) => {
     selectScheme(
@@ -766,10 +855,12 @@ function App() {
   const netDifference = financialData.moneyIn - financialData.moneyOut;
 
   const handleConfirmPayment = async (amount, method, date, targetMemberId) => {
+    if (paymentSavingRef.current) return false;
+
     const numericAmount = parseFloat(amount);
 
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      return;
+      return false;
     }
 
     if (
@@ -779,7 +870,7 @@ function App() {
       targetMemberId == null
     ) {
       toast.error("Select a saved member, scheme, and payment date.");
-      return;
+      return false;
     }
 
     const targetMember = membersWithPayments.find(
@@ -789,10 +880,11 @@ function App() {
     );
     if (targetMember?.id == null) {
       toast.error("Select a saved member before recording a payment.");
-      return;
+      return false;
     }
 
-    let savedPayment;
+    paymentSavingRef.current = true;
+    setPaymentSaving(true);
     try {
       const {
         data: { user: authenticatedUser },
@@ -801,7 +893,7 @@ function App() {
 
       if (authError || !authenticatedUser) {
         toast.error(authError?.message || "Sign in to record a payment.");
-        return;
+        return false;
       }
 
       const { data, error } = await supabase
@@ -820,27 +912,29 @@ function App() {
         .single();
 
       if (error) throw error;
-      savedPayment = data;
+      setSchemePaymentRows((currentRows) =>
+        applyPaymentRowRealtimeChange(currentRows, {
+          eventType: "INSERT",
+          new: data,
+        }),
+      );
+
+      setLatestTransactions((prevTransactions) =>
+        upsertDatabaseRow(prevTransactions, mapSchemePayment(data)),
+      );
+
+      toast.success("Payment successful", { className: "notifier_bg" });
+      return true;
     } catch (error) {
       console.error("Could not save payment transaction:", error);
       toast.error("Could not save payment. Please try again.", {
         className: "notifier_bg",
       });
-      return;
+      return false;
+    } finally {
+      paymentSavingRef.current = false;
+      setPaymentSaving(false);
     }
-
-    setSchemePaymentRows((currentRows) =>
-      applyPaymentRowRealtimeChange(currentRows, {
-        eventType: "INSERT",
-        new: savedPayment,
-      }),
-    );
-
-    setLatestTransactions((prevTransactions) =>
-      upsertDatabaseRow(prevTransactions, mapSchemePayment(savedPayment)),
-    );
-
-    toast.success("Payment successful", { className: "notifier_bg" });
   };
 
   const [paymentMethod, setPaymentMethod] = useState("");
@@ -1070,26 +1164,51 @@ function App() {
 
   const [totalSchemeYearlyContribution, setTotalSchemeYearlyContribution] =
     useState(0);
+  const getProjectedContributionForPeriod = (member, year, month) => {
+    if (!isProjectedDate) return 0;
+
+    const scheme = schemes.find(
+      (item) => item.scheme === (member.schemeName ?? member.scheme_name),
+    );
+    const monthlyFee = Number(scheme?.monthlyContribution) || 0;
+    return getContributionDueDates(member.joinedDate, asOfDateISO)
+      .filter(
+        (dueDate) =>
+          dueDate > todayDateISO &&
+          dueDate.slice(0, 4) === String(year) &&
+          (month == null || Number(dueDate.slice(5, 7)) - 1 === month),
+      )
+      .length * monthlyFee;
+  };
+
   useEffect(() => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = value.getFullYear();
     setTotalSchemeYearlyContribution(
       membersWithPayments
-        .filter((member) => {
-          const memberYear = new Date(member.joinedDate).getFullYear();
-          return (
-            memberYear === currentYear &&
-            member.schemeName === selectedSchemeName
+        .filter((member) => member.schemeName === selectedSchemeName)
+        .reduce((total, member) => {
+          const actualTotal = (member.transactions ?? []).reduce(
+            (sum, transaction) =>
+              toLocalDateInputValue(transaction.date).slice(0, 4) ===
+              String(currentYear)
+                ? sum + (Number(transaction.amount) || 0)
+                : sum,
+            0,
           );
-        })
-        .reduce((total, curr) => total + curr.totPaid, 0),
+          return (
+            total +
+            actualTotal +
+            getProjectedContributionForPeriod(member, currentYear)
+          );
+        }, 0),
     );
-  }, [membersWithPayments, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName, value, isProjectedDate, schemes]);
 
   const [totalSchemeMonthlyContribution, setTotalSchemeMonthlyContribution] =
     useState(0);
   useEffect(() => {
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
+    const currentMonth = value.getMonth();
+    const currentYear = value.getFullYear();
 
     const total = membersWithPayments
       .filter((member) => member.schemeName === selectedSchemeName)
@@ -1107,11 +1226,15 @@ function App() {
           return txSum;
         }, 0);
 
-        return sum + monthlyTotal;
+        return (
+          sum +
+          monthlyTotal +
+          getProjectedContributionForPeriod(member, currentYear, currentMonth)
+        );
       }, 0);
 
     setTotalSchemeMonthlyContribution(total);
-  }, [membersWithPayments, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName, value, isProjectedDate, schemes]);
 
   const [yearlyTarget, setYearlyTarget] = useState(0);
   useEffect(() => {
@@ -1147,8 +1270,8 @@ function App() {
 
   useEffect(() => {
     const filteredPaymentMethodAmount = () => {
-      const currYear = new Date().getFullYear();
-      const currMonth = new Date().getMonth();
+      const currYear = value.getFullYear();
+      const currMonth = value.getMonth();
 
       return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
@@ -1171,12 +1294,12 @@ function App() {
         );
     };
     setTotalCash(filteredPaymentMethodAmount());
-  }, [membersWithPayments, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName, value]);
 
   useEffect(() => {
     const filteredPaymentMethodAmount = () => {
-      const currYear = new Date().getFullYear();
-      const currMonth = new Date().getMonth();
+      const currYear = value.getFullYear();
+      const currMonth = value.getMonth();
 
       return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
@@ -1199,12 +1322,12 @@ function App() {
         );
     };
     setTotalEFT(filteredPaymentMethodAmount());
-  }, [membersWithPayments, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName, value]);
 
   useEffect(() => {
     const filteredPaymentMethodAmount = () => {
-      const currYear = new Date().getFullYear();
-      const currMonth = new Date().getMonth();
+      const currYear = value.getFullYear();
+      const currMonth = value.getMonth();
 
       return membersWithPayments
         .filter((member) => member.schemeName === selectedSchemeName)
@@ -1232,7 +1355,27 @@ function App() {
         );
     };
     setTotalOther(filteredPaymentMethodAmount());
-  }, [membersWithPayments, selectedSchemeName]);
+  }, [membersWithPayments, selectedSchemeName, value]);
+
+  const getTransactionsForAsOfDate = (member) => {
+    const transactions = member?.transactions ?? [];
+    if (!isProjectedDate) return transactions;
+
+    const scheme = schemes.find(
+      (item) => item.scheme === (member.schemeName ?? member.scheme_name),
+    );
+    const monthlyFee = Number(scheme?.monthlyContribution) || 0;
+    if (monthlyFee <= 0) return transactions;
+
+    const projectedTransactions = getContributionDueDates(
+      member.joinedDate,
+      asOfDateISO,
+    )
+      .filter((dueDate) => dueDate > todayDateISO)
+      .map((date) => ({ date, amount: monthlyFee, method: "Projected" }));
+
+    return [...transactions, ...projectedTransactions];
+  };
 
   const getMemberStatus = (member, scheme) => {
     if (
@@ -1251,9 +1394,8 @@ function App() {
       return "Pending";
     }
 
-    const transactions = member.transactions || [];
-
-    const today = new Date();
+    const transactions = getTransactionsForAsOfDate(member);
+    const today = new Date(`${asOfDateISO}T00:00:00`);
 
     const currentYear = today.getFullYear();
     const currentMonth = today.getMonth();
@@ -1422,30 +1564,17 @@ function App() {
       return 0;
     }
 
-    const transactions = member.transactions || [];
-    const today = new Date();
-
-    const currentYear = today.getFullYear();
-    const currentMonth = today.getMonth();
-    const startYear = joinedDate.getFullYear();
-    const startMonth = joinedDate.getMonth();
-
-    // 1. Include the current month in the expected count
-    const totalMonthsCount = Math.max(
-      0,
-      (currentYear - startYear) * 12 + (currentMonth - startMonth) + 1,
-    );
-
-    // 2. Total expected fees up to right now
-    const totalExpected = totalMonthsCount * monthlyFee;
-
-    // 3. Sum ALL payments made up to today (including current month)
+    const transactions = getTransactionsForAsOfDate(member);
+    const totalExpected =
+      getContributionDueDates(member.joinedDate, asOfDateISO).length *
+      monthlyFee;
     const totalPaid = transactions
-      .filter((tx) => {
-        if (!tx.date) return false;
-        const txDate = new Date(tx.date);
-        // Keep all transactions up to today
-        return txDate <= today;
+      .filter((transaction) => {
+        const transactionDate = toLocalDateInputValue(transaction.date);
+        return (
+          /^\d{4}-\d{2}-\d{2}$/.test(transactionDate) &&
+          transactionDate <= asOfDateISO
+        );
       })
       .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
 
@@ -1513,7 +1642,20 @@ function App() {
   };
 
   const latestTransactionsForSelectedScheme = LatestTransactions.filter(
-    (transaction) => transaction.transactionScheme === selectedSchemeName,
+    (transaction) => {
+      const transactionDate = toLocalDateInputValue(
+        transaction.createdAt ??
+          transaction.joinedDate ??
+          transaction.date ??
+          transaction.occuredPeriod,
+      );
+      const hasTransactionDate = /^\d{4}-\d{2}-\d{2}$/.test(transactionDate);
+
+      return (
+        transaction.transactionScheme === selectedSchemeName &&
+        (!hasTransactionDate || transactionDate <= actualDateCutoffISO)
+      );
+    },
   ).sort(
     (first, second) =>
       getActivityTimestamp(second) - getActivityTimestamp(first),
@@ -2144,6 +2286,11 @@ function App() {
     selectedSchemeName,
     openCalender,
     formattedDate,
+    dateMode,
+    asOfDate: value,
+    isProjectedDate,
+    projectedContributions,
+    asOfFinancialData,
     schemes,
     setSchemes,
     isAddSchemeModal,
@@ -2693,6 +2840,13 @@ function App() {
     { dependencies: [calenderState] },
   );
 
+  const selectedSchemeStartDate = toLocalDateInputValue(
+    schemes.find((scheme) => scheme.scheme === selectedSchemeName)?.date,
+  );
+  const calendarMinDate = /^\d{4}-\d{2}-\d{2}$/.test(selectedSchemeStartDate)
+    ? new Date(`${selectedSchemeStartDate}T00:00:00`)
+    : undefined;
+
   return (
     <BrowserRouter>
       <PasswordRecoveryRedirect />
@@ -2737,6 +2891,7 @@ function App() {
             <Calendar
               onChange={onChange}
               value={value}
+              minDate={calendarMinDate}
               calenderState={calenderState}
               setCalenderState={setCalenderState}
             />

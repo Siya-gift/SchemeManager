@@ -6,14 +6,17 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { CustomEase } from "gsap/CustomEase";
 import { useQuickCount } from "../hooks/useQuickCount";
+import SavingButton from "./SavingButton";
 import { supabase } from "../lib/supabaseClient";
 import { toLocalDateTimestamp } from "../lib/dateTime";
+import DateModeBadge from "./DateModeBadge";
 
 function Expenses({
   filteredMembers,
   toggleState,
   toggleMobileState,
   formattedDate,
+  dateMode,
   openCalender,
   newExpenses,
   setExpenses,
@@ -40,6 +43,12 @@ function Expenses({
   const [logExpense, setLogExpense] = useState(false);
   const [isDeleteExpense, setIsDeleteExpense] = useState(false);
   const [isEditExpense, setEditExpense] = useState(false);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [isUpdatingExpense, setIsUpdatingExpense] = useState(false);
+  const [isDeletingExpense, setIsDeletingExpense] = useState(false);
+  const saveExpenseLock = useRef(false);
+  const updateExpenseLock = useRef(false);
+  const deleteExpenseLock = useRef(false);
   const [txtListState, setTxtListState] = useState(false);
 
   const [newExpenseDesc, setNewExpenseDesc] = useState("");
@@ -67,6 +76,8 @@ function Expenses({
   };
 
   const saveExpense = async () => {
+    if (saveExpenseLock.current) return;
+
     if (
       !newExpenseDesc.trim() ||
       !newExpenseType.trim() ||
@@ -88,8 +99,8 @@ function Expenses({
       schemeName: selectedSchemeName,
     };
 
-    let savedExpense;
-    let expenseOwnerId;
+    saveExpenseLock.current = true;
+    setIsSavingExpense(true);
     try {
       const {
         data: { user },
@@ -101,7 +112,6 @@ function Expenses({
         return;
       }
 
-      expenseOwnerId = user.id;
       const { data, error } = await supabase
         .from("schemes_expenses")
         .insert([
@@ -121,78 +131,74 @@ function Expenses({
 
       if (error) throw error;
 
-      savedExpense = data;
+      const savedExpenseToAdd = {
+          ...expenseToAdd,
+          id: data.id,
+          databaseId: data.id,
+          createdAt: data.created_at,
+      };
+      const upsertSavedExpense = (currentExpenses) => [
+          savedExpenseToAdd,
+          ...currentExpenses.filter(
+            (expense) =>
+              String(expense.databaseId ?? expense.id) !==
+              String(savedExpenseToAdd.databaseId),
+          ),
+      ];
+
+      setPayments(upsertSavedExpense);
+      setExpenses(upsertSavedExpense);
+      setLatestTransactions((prevTransactions) => [
+          {
+            id: savedExpenseToAdd.databaseId,
+            databaseId: savedExpenseToAdd.databaseId,
+            sourceTable: "schemes_expenses",
+            memberId: user.id,
+            occuredPeriod: new Date().toLocaleString("en-US", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            }),
+            memberName: `${selectedSchemeName}`,
+            transactionScheme: selectedSchemeName,
+            date: new Date(expenseToAdd.date).toLocaleDateString("en-ZA", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }),
+            description: `New Expense (${expenseToAdd.category})`,
+            amount: `${expenseToAdd.amount.toLocaleString("en-ZA", { style: "currency", currency: "ZAR" })}`,
+            method: `${expenseToAdd.type}`,
+            joinedDate: `${expenseToAdd.date}`,
+            createdAt: data.created_at,
+          },
+          ...prevTransactions.filter(
+            (transaction) =>
+              !(
+                transaction.sourceTable === "schemes_expenses" &&
+                String(transaction.databaseId ?? transaction.id) ===
+                  String(savedExpenseToAdd.databaseId)
+              ),
+          ),
+      ]);
+
+      setNewExpenseDesc("");
+      setNewExpenseDate(new Date().toISOString().split("T")[0]);
+      setNewExpenseAmount("");
+      setLogExpense(false);
+      toast.success("Expense Logged", { className: "notifier_bg" });
     } catch (error) {
       console.error("Could not save expense:", error);
       toast.error("Could not save expense. Please try again.", {
-        className: "notifier_bg",
+          className: "notifier_bg",
       });
-      return;
+    } finally {
+      saveExpenseLock.current = false;
+      setIsSavingExpense(false);
     }
-
-    const savedExpenseToAdd = {
-      ...expenseToAdd,
-      id: savedExpense.id,
-      databaseId: savedExpense.id,
-      createdAt: savedExpense.created_at,
-    };
-    const upsertSavedExpense = (currentExpenses) => [
-      savedExpenseToAdd,
-      ...currentExpenses.filter(
-        (expense) =>
-          String(expense.databaseId ?? expense.id) !==
-          String(savedExpenseToAdd.databaseId),
-      ),
-    ];
-
-    //setting the paid amount this month
-    setPayments(upsertSavedExpense);
-
-    setExpenses(upsertSavedExpense);
-
-    setLatestTransactions((prevTransactions) => [
-      {
-        id: savedExpenseToAdd.databaseId,
-        databaseId: savedExpenseToAdd.databaseId,
-        sourceTable: "schemes_expenses",
-        memberId: expenseOwnerId,
-        occuredPeriod: new Date().toLocaleString("en-US", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        }),
-        memberName: `${selectedSchemeName}`,
-        transactionScheme: selectedSchemeName,
-        date: new Date(expenseToAdd.date).toLocaleDateString("en-ZA", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        description: `New Expense (${expenseToAdd.category})`,
-        amount: `${expenseToAdd.amount.toLocaleString("en-ZA", { style: "currency", currency: "ZAR" })}`,
-        method: `${expenseToAdd.type}`,
-        joinedDate: `${expenseToAdd.date}`,
-        createdAt: savedExpense.created_at,
-      },
-      ...prevTransactions.filter(
-        (transaction) =>
-          !(
-            transaction.sourceTable === "schemes_expenses" &&
-            String(transaction.databaseId ?? transaction.id) ===
-              String(savedExpenseToAdd.databaseId)
-          ),
-      ),
-    ]);
-
-    setNewExpenseDesc("");
-    setNewExpenseDate(new Date().toISOString().split("T")[0]);
-    setNewExpenseAmount("");
-    setLogExpense(false);
-
-    toast.success("Expense Logged", { className: "notifier_bg" });
   };
 
   const handleExpenseDescInputChange = (e) => {
@@ -229,6 +235,8 @@ function Expenses({
   };
 
   const removeExpense = async () => {
+    if (deleteExpenseLock.current) return;
+
     const expenseToRemove = newExpenses.find(
       (expense) => expense.id === indexOfExpense,
     );
@@ -238,6 +246,8 @@ function Expenses({
       return;
     }
 
+    deleteExpenseLock.current = true;
+    setIsDeletingExpense(true);
     try {
       if (expenseToRemove.databaseId != null) {
         const {
@@ -280,6 +290,9 @@ function Expenses({
       toast.error("Could not delete expense. Please try again.", {
         className: "notifier_bg",
       });
+    } finally {
+      deleteExpenseLock.current = false;
+      setIsDeletingExpense(false);
     }
   };
 
@@ -310,6 +323,8 @@ function Expenses({
   };
 
   const updateExpense = async () => {
+    if (updateExpenseLock.current) return;
+
     const description = editExpenseDesc?.trim();
     const type = editExpenseType?.trim();
     const category = editExpenseCat?.trim();
@@ -348,6 +363,8 @@ function Expenses({
       amount,
     };
 
+    updateExpenseLock.current = true;
+    setIsUpdatingExpense(true);
     try {
       if (expenseToUpdate.databaseId != null) {
         const {
@@ -405,6 +422,9 @@ function Expenses({
       toast.error("Could not update expense. Please try again.", {
         className: "notifier_bg",
       });
+    } finally {
+      updateExpenseLock.current = false;
+      setIsUpdatingExpense(false);
     }
   };
 
@@ -483,8 +503,9 @@ function Expenses({
           <h5 className="text-white/50 text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap">
             Filter by date:
           </h5>
-          <h3 className="text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap">
+          <h3 className="text-light cursor-pointer hover:text-white/80 uppercase text-[clamp(0.875rem,1vw+0.5rem,1.125rem)] whitespace-nowrap" onClick={openCalender}>
             {formattedDate}
+            <DateModeBadge dateMode={dateMode} />
           </h3>
           <div className="flex md:justify-end gap-6 md:w-full">
             <div className="flex items-center gap-1.5 flex-row text-white/80 overflow-hidden">
@@ -1185,13 +1206,14 @@ function Expenses({
               </div>
             </div>
 
-            <button
+            <SavingButton
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer
                         hover:bg-white/30"
               onClick={() => saveExpense()}
+              loading={isSavingExpense}
             >
               Save
-            </button>
+            </SavingButton>
           </div>
         </div>
       )}
@@ -1220,15 +1242,14 @@ function Expenses({
               >
                 No
               </button>
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-red-500 cursor-pointer
                              hover:bg-red-400"
-                onClick={() => {
-                  removeExpense();
-                }}
+                onClick={removeExpense}
+                loading={isDeletingExpense}
               >
                 Yes
-              </button>
+              </SavingButton>
             </div>
           </div>
         </div>
@@ -1408,13 +1429,14 @@ function Expenses({
               </div>
             </div>
 
-            <button
+            <SavingButton
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer
                         hover:bg-white/30"
               onClick={updateExpense}
+              loading={isUpdatingExpense}
             >
               Save
-            </button>
+            </SavingButton>
           </div>
         </div>
       )}

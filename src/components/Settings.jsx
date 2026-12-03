@@ -3,8 +3,9 @@ import { supabase } from "../lib/supabaseClient.js";
 import toast from "react-hot-toast";
 import { Link, useNavigate } from "react-router-dom";
 import ShareButton from "./ShareButton.jsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellOff } from "lucide-react";
+import SavingButton from "./SavingButton";
 
 function Settings({
   toggleState,
@@ -26,6 +27,7 @@ function Settings({
   const [selectedScoreValue, setSelectedScoreValue] = useState(0);
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [isChecking, setIsChecking] = useState(false);
   const [ratingCheckFailed, setRatingCheckFailed] = useState(false);
   const [hasRated, setHasRated] = useState(false);
@@ -105,12 +107,14 @@ function Settings({
 
   const handleRatingSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
 
     if (!selectedScore) {
       toast.error("Please select a rating first.");
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -141,6 +145,7 @@ function Settings({
         err.message || "Failed to submit feedback. Please try again.",
       );
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -496,14 +501,14 @@ function Settings({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 ></textarea>
-                <button
+                <SavingButton
                   type="submit"
-                  disabled={isSubmitting}
+                  loading={isSubmitting}
                   className="mt-6 rounded-2xl bg-white/30 hover:bg-white/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-300 w-full py-3 px-3 cursor-pointer font-medium"
                   onClick={handleRatingSubmit}
                 >
-                  {isSubmitting ? "Submitting..." : "Submit"}
-                </button>
+                  Submit
+                </SavingButton>
               </div>
             )}
           </div>

@@ -1,11 +1,13 @@
 import React, { useState } from "react";
 import Notifications from "./Notifications";
 import { useQuickCount } from "../hooks/useQuickCount";
+import DateModeBadge from "./DateModeBadge";
 
 function ActivityHistory({
   toggleState,
   toggleMobileState,
   formattedDate,
+  dateMode,
   openCalender,
   LatestTransactions,
   selectedSchemeName,
@@ -79,9 +81,10 @@ function ActivityHistory({
             className="text-light cursor-pointer
             hover:text-white/80 uppercase
             text-[clamp(0.875rem,1vw+0.5rem,1.125rem)]
-            whitespace-nowrap"
+            whitespace-nowrap" onClick={openCalender}
           >
             {formattedDate}
+            <DateModeBadge dateMode={dateMode} />
           </h3>
 
           <div className="flex md:justify-end gap-6 md:w-full">
