@@ -1,5 +1,11 @@
 import "./App.css";
-import { useEffect, useState, useRef, useMemo } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  useMemo,
+} from "react";
 import Lenis from "lenis";
 import toast, { Toaster } from "react-hot-toast";
 import { gsap } from "gsap";
@@ -14,6 +20,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 
@@ -354,6 +361,68 @@ function PasswordRecoveryRedirect() {
   }, [navigate]);
 
   return null;
+}
+
+function NavigationTransition({ children }) {
+  const { pathname } = useLocation();
+  const previousPathRef = useRef(pathname);
+  const transitionOverlayRef = useRef(null);
+  const columns = 12;
+  const rows = 8;
+
+  useLayoutEffect(() => {
+    const pathChanged = previousPathRef.current !== pathname;
+    previousPathRef.current = pathname;
+
+    if (!pathChanged) return;
+
+    const overlay = transitionOverlayRef.current;
+    const panels = Array.from(overlay?.children ?? []);
+    if (!overlay || panels.length === 0) return;
+
+    gsap.set(panels, {
+      scale: 1,
+      opacity: 1,
+      transformOrigin: "center center",
+    });
+    gsap.set(overlay, { autoAlpha: 1 });
+
+    const transition = gsap.to(panels, {
+      scale: 0,
+      opacity: 0,
+      duration: 0.5,
+      ease: "power2.inOut",
+      stagger: {
+        amount: 0.5,
+        ease: "power1.inOut",
+        from: "start",
+        grid: [rows, columns],
+      },
+      onComplete: () => gsap.set(overlay, { autoAlpha: 0 }),
+    });
+
+    return () => transition.kill();
+  }, [pathname]);
+
+  return (
+    <>
+      {children}
+      <div
+        ref={transitionOverlayRef}
+        aria-hidden="true"
+        className="fixed inset-0 z-[10000] grid gap-px pointer-events-auto"
+        style={{
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+          visibility: "hidden",
+        }}
+      >
+        {Array.from({ length: columns * rows }, (_, index) => (
+          <div key={index} className="bg-slate-950" />
+        ))}
+      </div>
+    </>
+  );
 }
 
 function App() {
@@ -2901,6 +2970,7 @@ function App() {
 
       <Toaster />
 
+      <NavigationTransition>
       <Routes>
         <Route
           path="/"
@@ -3057,6 +3127,7 @@ function App() {
           }
         />
       </Routes>
+      </NavigationTransition>
     </BrowserRouter>
   );
 }
