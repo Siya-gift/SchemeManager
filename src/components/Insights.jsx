@@ -7,7 +7,7 @@ import { getContributionDueDates } from "../lib/contributionSchedule.js";
 import { toLocalDateInputValue } from "../lib/dateTime.js";
 import DateModeBadge from "./DateModeBadge";
 
-function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, openCalender, filteredMembers, selectedSchemeName, schemes, financialData, asOfDate = new Date(), isProjectedDate = false, projectedContributions = 0 }) {
+function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, openCalender, filteredMembers, selectedSchemeName, schemes, financialData, asOfDate = new Date(), isProjectedDate = false, projectedContributions = 0, onMemberClick }) {
 
   const [showPdf, setShowPdf] = useState(false);
 
@@ -242,7 +242,7 @@ function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, ope
       {/* Table */}
       <div className="rounded-xl border border-gray-200 bg-white/85 shadow-sm mt-4 h-150 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
         <table className="w-full border-collapse text-left text-sm text-gray-500">
-          <thead className="bg-gray-50 sticky top-0  shadow-[inset_0_-1px_0_rgba(0,0,0,0.05)] z-999">
+          <thead className="bg-gray-50 sticky top-0  shadow-[inset_0_-1px_0_rgba(0,0,0,0.05)] z-9">
             <tr>
               <th scope="col" className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-gray-700">Member Name</th>
               <th scope="col" className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-gray-700">Expected So Far</th>
@@ -259,7 +259,20 @@ function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, ope
                 const monthsBehind = monthlyFee > 0 ? Math.max(0, Math.ceil(amountOwed / monthlyFee)) : 0;
 
                 return (
-                  <tr key={member.id || index} className="hover:bg-gray-50 transition-colors cursor-pointer group">
+                  <tr
+                    key={member.id || index}
+                    className="hover:bg-gray-50 transition-colors cursor-pointer group"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`View payment history for ${member.memberName}`}
+                    onClick={() => onMemberClick({ ...member })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onMemberClick({ ...member });
+                      }
+                    }}
+                  >
                     <td className="px-6 py-4 font-medium text-gray-900 group-hover:text-blue-600 hover:underline transition-colors">
                       {member.memberName}
                     </td>

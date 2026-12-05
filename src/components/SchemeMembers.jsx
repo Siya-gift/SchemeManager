@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import MemberAccountStatement from "../invoice/MemberAccountStatement";
 import Notifications from "./Notifications";
 import { supabase } from "../lib/supabaseClient";
@@ -12,6 +13,8 @@ import DateModeBadge from "./DateModeBadge";
 function SchemeMembers({
   schemeLoadBtn,
   paymentSaving,
+  insightsMemberToOpen,
+  setInsightsMemberToOpen,
   isSavingMembers,
   isUpdatingScheme,
   isDeletingScheme,
@@ -398,7 +401,10 @@ function SchemeMembers({
   };
 
   const paymentHistoryModal = (member) => {
-    setPayingMember(member.memberName);
+    setMember(member.memberName ?? member.user_name ?? "");
+    setSearchHistory("");
+    setOpenIndex(0);
+    setPayingMember(member.memberName ?? member.user_name ?? "");
     setPayingMemberId(member.id);
     setPDFMemberdata(member);
     setPaymentHistoryModal(true);
@@ -419,7 +425,8 @@ function SchemeMembers({
     const currentYear = new Date().getFullYear();
     const memberData = data.filter(
       (item) =>
-        String(item.userId) === String(payingMemberId) &&
+        String(item.userId) ===
+          String(insightsMemberToOpen?.id ?? payingMemberId) &&
         parseInt(item.year) === currentYear,
     );
     setPDFdata(memberData);
@@ -1632,14 +1639,22 @@ function SchemeMembers({
         </div>
       )}
 
-      {isPaymentHistoryModal && (
-        <div className="fixed z-9 top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 bg-black/50 h-screen w-screen">
+      {(isPaymentHistoryModal || insightsMemberToOpen) &&
+        createPortal(
+          <div className="fixed z-9 top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 bg-black/50 h-screen w-screen">
           <div className="fixed top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 w-75 md:w-185 h-auto border-none! glass px-3 py-5 bg-white/30 backdrop-blur-md z-9999">
             <div className="flex justify-between align-center w-full text-white mb-4">
-              <h1 className="text-2xl">{member}</h1>
+              <h1 className="text-2xl">
+                {insightsMemberToOpen?.memberName ??
+                  insightsMemberToOpen?.user_name ??
+                  member}
+              </h1>
               <p
                 className="font-bold text-2xl cursor-pointer"
-                onClick={() => setPaymentHistoryModal(false)}
+                onClick={() => {
+                  setPaymentHistoryModal(false);
+                  setInsightsMemberToOpen(null);
+                }}
               >
                 &times;
               </p>
@@ -1674,7 +1689,8 @@ function SchemeMembers({
               {(() => {
                 const memberHistory = accordionData.filter(
                   (item) =>
-                    String(item.userId) === String(payingMemberId),
+                    String(item.userId) ===
+                    String(insightsMemberToOpen?.id ?? payingMemberId),
                 );
 
                 const hasTransactions = memberHistory.some(
@@ -1952,8 +1968,9 @@ function SchemeMembers({
               })()}
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
 
       {showPdf && (
         <div
