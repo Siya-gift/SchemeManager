@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import BackButton from "./BackButton";
 
 const objectives = [
   {
@@ -38,8 +38,7 @@ function About_us() {
   return (
     <div className="relative w-full min-h-screen flex flex-col justify-between overflow-y-auto bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20%">
       {/* Top Back Link */}
-      <Link
-        to="/"
+      <BackButton
         className="absolute left-10 top-10 group z-10 items-center text-white gap-1 inline-flex cursor-pointer"
       >
         <span className="transition-transform group-hover:-translate-x-1 group-focus:-translate-x-1 inline-flex items-center">
@@ -48,7 +47,7 @@ function About_us() {
         <span className="font-['Rajdhani'] font-normal text-[16px] leading-5 text-white">
           Back
         </span>
-      </Link>
+      </BackButton>
 
       {/* Main Content */}
       <div className="w-full max-w-4xl mx-auto px-6 pt-28 pb-12 text-white font-['Rajdhani']">

@@ -4,6 +4,7 @@ import loginSMbg from "../images/loginSMbg.svg";
 import loginMDbg from "../images/loginMDbg.svg";
 import logo from "../images/logo_h.png";
 import { Link } from "react-router-dom";
+import BackButton from "./BackButton";
 import PrimaryBtn5 from "./PrimaryBtn5";
 import { toast } from "react-hot-toast";
 import { supabase } from "../lib/supabaseClient.js";
@@ -171,15 +172,14 @@ function Signin() {
         </p>
         <div className=" h-[70%] md:h-[67%]  flex flex-col md:-translate-y-10 justify-center items-center gap-4 md:gap-8 w-[80%] md:w-[50%] z-10">
           <div className="flex w-full  flex-row justify-left items-center gap-8">
-            <Link
-              to="/"
+            <BackButton
               className="group z-10 items-center text-white gap-1 inline-flex cursor-pointer"
             >
               <i className="fa-solid fa-chevron-left text-[14px] transition-transform group-hover:-translate-x-1 group-focus:-translate-x-1" />
               <span className="font-['Rajdhani'] font-normal text-[16px] leading-5 text-white">
                 Back
               </span>
-            </Link>
+            </BackButton>
 
             <div className="font-['Rajdhani'] font-thin text-[20px] leading-6 text-white">
               Welcome, <br /> please{" "}

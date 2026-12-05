@@ -3,7 +3,8 @@ import pcPlanTitle from "../images/pcPlanTitle.svg";
 import CheckMark from "../images/CheckMark.svg";
 import PrimaryBtn4 from "./PrimaryBtn4";
 import upgradePic from "../images/upgradePic.svg";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import BackButton from "./BackButton";
 import { plan_data } from "../lib/planData.js";
 
 function PlanCard({
@@ -92,12 +93,12 @@ function Pricing() {
       {/* pc view */}
       <div className="hidden md:block">
         <div className="absolute group z-999 items-center text-white gap-1 inline-flex cursor-pointer w-full p-5">
-          <Link to={"/"}>
+          <BackButton>
             <i className="fa-solid fa-chevron-left text-[14px] transition-transform group-hover:-translate-x-1 group-focus:-translate-x-1" />
             <span className="font-['Rajdhani'] font-normal text-[16px] leading-5 text-white">
               Back
             </span>
-          </Link>
+          </BackButton>
         </div>
         <div className="flex flex-col py-6 px-50">
           <p className="mx-auto family-['Poppins'] font-bold tracking text-[36px] leading-8 text-transparent bg-clip-text bg-linear-to-b from-[#00FF9D] from-6% to-[#0368FF] to-95% w-[90%] py-10">
@@ -128,8 +129,7 @@ function Pricing() {
 
       {/* mobile view */}
       <div className="md:hidden absolute inset-0 flex flex-col justify-center items-center">
-        <Link
-          to={"/"}
+        <BackButton
           className="group z-10 items-center text-white gap-1 inline-flex cursor-pointer w-full p-5"
         >
           <div>
@@ -138,7 +138,7 @@ function Pricing() {
               Back
             </span>
           </div>
-        </Link>
+        </BackButton>
 
         <div className="mx-auto family-['Poppins'] font-bold tracking text-[28px] leading-8 text-transparent bg-clip-text bg-linear-to-r from-[#00FF9D] from-36% to-[#0368FF] to-95% w-[90%] py-10">
           <p className="w-full">Affordable, streamlined schemes management.</p>

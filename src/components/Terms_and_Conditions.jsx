@@ -1,20 +1,19 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import BackButton from "./BackButton";
 
 function Terms_and_Conditions() {
   return (
     <main className="realative min-h-screen bg-linear-to-b from-[#0b4036] to-[#0E0019]/96 to-20% px-4 py-10 text-white sm:px-8">
       <article className="mx-auto max-w-4xl rounded-2xl border border-white/15 bg-white/5 p-6 shadow-xl sm:p-10">
         <header className="mb-8 border-b border-white/15 pb-6">
-          <Link
-            to="/"
+          <BackButton
             className="md:absolute mb-5 left-10 top-10 group z-10 items-center text-white gap-1 inline-flex cursor-pointer"
           >
             <i className="fa-solid fa-chevron-left text-[14px] transition-transform group-hover:-translate-x-1 group-focus:-translate-x-1" />
             <span className="font-['Rajdhani'] font-normal text-[16px] leading-5 text-white">
               Back
             </span>
-          </Link>
+          </BackButton>
           <h1 className="text-3xl font-bold sm:text-4xl">Terms & Conditions</h1>
           <p className="mt-3 text-sm text-white/65">
             Scheme Manager Pro (Pty) Ltd

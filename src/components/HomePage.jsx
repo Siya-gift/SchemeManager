@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from "react"; // Removed unused useState
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react"; // Removed unused useState
 import gsap from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { toast } from "react-hot-toast";
@@ -66,10 +72,11 @@ import pcPlanTitle from "../images/pcPlanTitle.svg";
 import magic_wood from "../images/magic_wood.svg";
 import { supabase } from "../lib/supabaseClient";
 
-import { Link } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { plan_data } from "../lib/planData.js";
 import { useGSAP } from "@gsap/react";
+
+const homeScrollPositionsByEntry = new Map();
 
 function HomePage() {
   const btnSignin = "Sign in";
@@ -77,6 +84,7 @@ function HomePage() {
   const btnLearn = "Learn More";
   const btnGuide = "Guide Me";
   const btnGetPlan = "Get Plan";
+  const { key: locationKey } = useLocation();
 
   const [proveState1, proveStateFunc1] = useState(false);
   const [proveState2, proveStateFunc2] = useState(false);
@@ -90,8 +98,22 @@ function HomePage() {
   const ctaGroupRef = useRef(null);
 
   const [activePlan, setActivePlan] = useState(1);
-  const [activePlanCard, setActivePlanCard] = useState(1);
   const [activePlanCardSpan, setActivePlanCardSpan] = useState(1);
+  const mobilePlanCardsRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const savedScrollTop = homeScrollPositionsByEntry.get(locationKey);
+    if (savedScrollTop !== undefined) {
+      container.scrollTop = savedScrollTop;
+    }
+
+    return () => {
+      homeScrollPositionsByEntry.set(locationKey, container.scrollTop);
+    };
+  }, [locationKey]);
 
   const openProve1 = () => proveStateFunc1(!proveState1);
   const openProve2 = () => proveStateFunc2(!proveState2);
@@ -99,6 +121,7 @@ function HomePage() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const handlePageScroll = useCallback((event) => {
     const container = event.currentTarget;
+    homeScrollPositionsByEntry.set(locationKey, container.scrollTop);
 
     if (scrollHideTimeoutRef.current) {
       window.clearTimeout(scrollHideTimeoutRef.current);
@@ -114,12 +137,46 @@ function HomePage() {
       setShowScrollToTop(false);
       scrollHideTimeoutRef.current = null;
     }, 5000);
-  }, []);
+  }, [locationKey]);
 
   const changePlan = (id) => {
     setActivePlan(id);
-    setActivePlanCard(id);
     setActivePlanCardSpan(id);
+
+    const container = mobilePlanCardsRef.current;
+    const card = container?.querySelector(`[data-plan-id="${id}"]`);
+    if (container && card) {
+      const cardLeft =
+        card.getBoundingClientRect().left -
+        container.getBoundingClientRect().left +
+        container.scrollLeft;
+      container.scrollTo({ left: cardLeft, behavior: "smooth" });
+    }
+  };
+
+  const handlePlanCardsScroll = (event) => {
+    const container = event.currentTarget;
+    const containerCenter =
+      container.getBoundingClientRect().left + container.clientWidth / 2;
+    const cards = Array.from(container.children);
+    const activeCard = cards.reduce((nearest, card) => {
+      const cardCenter =
+        card.getBoundingClientRect().left + card.getBoundingClientRect().width / 2;
+      return Math.abs(cardCenter - containerCenter) <
+        Math.abs(
+          nearest.getBoundingClientRect().left +
+            nearest.getBoundingClientRect().width / 2 -
+            containerCenter,
+        )
+        ? card
+        : nearest;
+    }, cards[0]);
+    const planId = Number(activeCard?.dataset.planId);
+
+    if (planId) {
+      setActivePlan(planId);
+      setActivePlanCardSpan(planId);
+    }
   };
 
   const [verifiedUser, setVerifiedUser] = useState(null);
@@ -1062,9 +1119,9 @@ function HomePage() {
                   zIndex: 30,
                 }}
               ></div>
-              <div className="absolute inset-0 flex justify-center items-center gap-20 w-full h-full">
+              <div className="absolute inset-0 flex justify-start lg:justify-center items-center gap-20 w-full h-full overflow-x-auto overflow-y-hidden no-scrollbar px-8 snap-x snap-mandatory">
                 {/* c1 */}
-                <div className="relative isolate group overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
+                <div className="relative isolate group shrink-0 snap-center overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
                   <div className="cursor-pointer absolute inset-0 z-20 overflow-hidden rounded-[15px]">
                     <div className="flex flex-col justify-evenly w-full h-full px-5 py-3">
                       <div className="w-full h-full flex flex-col ">
@@ -1138,7 +1195,7 @@ function HomePage() {
                 </div>
 
                 {/* c2 */}
-                <div className="relative isolate group overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
+                <div className="relative isolate group shrink-0 snap-center overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
                   <div className="cursor-pointer absolute inset-0 z-20 overflow-hidden rounded-[15px]">
                     <div className="flex flex-col justify-evenly w-full h-full px-5 py-3">
                       <div className="w-full h-full flex flex-col ">
@@ -1221,7 +1278,7 @@ function HomePage() {
                 </div>
 
                 {/* c3 */}
-                <div className="relative isolate group overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
+                <div className="relative isolate group shrink-0 snap-center overflow-hidden w-60 h-100 rounded-[15px] p-8 flex flex-col items-center text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]">
                   <div className="cursor-pointer absolute inset-0 z-20 overflow-hidden rounded-[15px]">
                     <div className="flex flex-col justify-evenly w-full h-full px-5 py-3">
                       <div className="w-full h-full flex flex-col ">
@@ -1344,11 +1401,17 @@ function HomePage() {
               </div>
 
               <div className="cardsContainer w-full h-100 flex flex-col justify-center items-center gap-8">
-                {plan_data.map((plan) => (
-                  <div
-                    key={plan.id}
-                    className={`${activePlanCard === plan.id ? "block" : "hidden"} w-full h-full`}
-                  >
+                <div
+                  ref={mobilePlanCardsRef}
+                  onScroll={handlePlanCardsScroll}
+                  className="w-full flex-1 min-h-0 flex flex-row justify-start items-stretch gap-8 overflow-x-auto overflow-y-hidden no-scrollbar snap-x snap-mandatory scroll-smooth"
+                >
+                  {plan_data.map((plan) => (
+                    <div
+                      key={plan.id}
+                      data-plan-id={plan.id}
+                      className="w-full h-full shrink-0 snap-center"
+                    >
                     <div
                       className={`relative mx-auto group overflow-hidden w-full h-full rounded-[15px] ${
                         plan.id === 1
@@ -1357,8 +1420,8 @@ function HomePage() {
                       } text-white font-sans bg-linear-to-b from-black/20 to-black/20 bg-black/10 shadow-[0px_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-[125px]`}
                     >
                       <div className="cursor-pointer absolute inset-0 z-20 overflow-hidden rounded-[15px]">
-                        <div className="flex flex-col justify-evenly w-full h-full px-5 py-3">
-                          <div className="w-full h-full flex flex-col">
+                        <div className="flex h-full w-full flex-col px-5 py-3">
+                          <div className="w-full shrink-0 flex flex-col">
                             <h4 className="planCardFont1 text-[#AFAFAF] text-[18px] family-['Rajdhani'] font-bold">
                               R {plan.price}/
                               <span className="text-[8px]">Month</span>
@@ -1373,7 +1436,7 @@ function HomePage() {
                             </p>
                           </div>
 
-                          <div className="flex flex-col h-full gap-2">
+                          <div className="flex min-h-0 flex-1 flex-col gap-2 no-scrollbar py-2">
                             {plan.features.map((feature) => (
                               <div
                                 key={feature}
@@ -1385,11 +1448,11 @@ function HomePage() {
                                 <p className="fontRaleway font-normal text-[9px] tracking-normal text-white">
                                   {feature}
                                 </p>
-                              </div>
-                            ))}
-                          </div>
+                                </div>
+                              ))}
+                            </div>
 
-                          <div className="ml-auto">
+                          <div className="ml-auto mt-auto shrink-0">
                             <PrimaryBtn4
                               btnGetPlan={btnGetPlan}
                               onClick={() =>
@@ -1404,8 +1467,9 @@ function HomePage() {
                         <div className="absolute inset-y-0 -left-10 w-[60%] translate-x-[-150%] skew-x-[-25deg] bg-linear-to-r from-transparent via-white/20 to-transparent group-hover:animate-shine" />
                       </div>
                     </div>
-                  </div>
+                    </div>
                 ))}
+                </div>
 
                 <div className="w-[15%] h-6 bg-[#433653] rounded-4xl flex flex-row justify-center items-center gap-1">
                   {plan_data.map((plan) => (
