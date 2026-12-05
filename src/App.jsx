@@ -1135,6 +1135,12 @@ function App() {
         memberName: savedMember.member_name || membersToAdd[index].memberName,
         joinedDate: savedMember.joined_date || membersToAdd[index].joinedDate,
         schemeName: savedMember.scheme_name || selectedSchemeName,
+        monthlyContribution:
+          Number(savedMember.scheme_Monthly_contribution) ||
+          schemeMonthlyContribution,
+        scheme_Monthly_contribution:
+          Number(savedMember.scheme_Monthly_contribution) ||
+          schemeMonthlyContribution,
         totPaid: 0,
         status: "Arrears",
         transactions: [],
@@ -1189,46 +1195,125 @@ function App() {
     }
   };
 
-  const updateMember = (edtID, edtNm) => {
-    // Capture the old member details before updating state
-    const oldMember = members.find((member) => member.id === edtID);
-
-    setMembers((prevMembers) =>
-      prevMembers.map((member) =>
-        member.id === edtID ? { ...member, ...edtNm } : member,
-      ),
+  const updateMember = async (edtID, edtNm) => {
+    const oldMember = members.find(
+      (member) => String(member.id) === String(edtID),
     );
+    const memberName = String(edtNm.memberName ?? "").trim();
 
-    setLatestTransactions((prevTransactions) => [
-      {
-        occuredPeriod: new Date().toLocaleString("en-US", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        }),
-        // Assign the NEW name from edtNm, fallback to old if unmodified
-        memberName: edtNm.memberName || oldMember?.memberName || "N/A",
-        // Explicitly store the OLD name so the modal can display it
-        oldMemberName: oldMember?.memberName || "N/A",
-        transactionScheme: selectedSchemeName,
-        description: `Edited Member Details`,
-        amount: "",
-        date: new Date().toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        joinedDate: oldMember?.joinedDate || "N/A",
-        method: "",
-      },
-      ...prevTransactions,
-    ]);
+    if (!memberName) {
+      toast.error("Enter a member name.");
+      return false;
+    }
 
-    setIsEditMember(false);
-    toast.success("Updated Member", { className: "notifier_bg" });
+    const duplicateMember = members.find(
+      (member) =>
+        String(member.id) !== String(edtID) &&
+        String(member.memberName ?? member.user_name ?? "")
+          .trim()
+          .toLowerCase() === memberName.toLowerCase() &&
+        (member.schemeName ?? member.scheme_name) ===
+          (oldMember?.schemeName ?? oldMember?.scheme_name ?? selectedSchemeName),
+    );
+    if (duplicateMember) {
+      toast.error("A member with this name already exists in the scheme.");
+      return false;
+    }
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        toast.error("Sign in to update members.");
+        return false;
+      }
+
+      const updates = { user_name: memberName };
+      if (edtNm.monthlyContribution !== undefined) {
+        updates.scheme_Monthly_contribution = Number(
+          edtNm.monthlyContribution,
+        ) || 0;
+      }
+
+      const { data, error } = await supabase
+        .from("Users")
+        .update(updates)
+        .eq("id", edtID)
+        .eq("member_id", user.id)
+        .select("*")
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) {
+        toast.error("Member could not be updated.");
+        return false;
+      }
+
+      const updatedMember = {
+        ...oldMember,
+        id: data.id,
+        memberName: data.user_name ?? data.member_name ?? memberName,
+        joinedDate: data.joined_date ?? oldMember?.joinedDate,
+        schemeName: data.scheme_name ?? oldMember?.schemeName,
+        monthlyContribution: Number(
+          data.scheme_Monthly_contribution ??
+            oldMember?.scheme_Monthly_contribution ??
+            edtNm.monthlyContribution ??
+            oldMember?.monthlyContribution ??
+            0,
+        ),
+        scheme_Monthly_contribution: Number(
+          data.scheme_Monthly_contribution ??
+            oldMember?.scheme_Monthly_contribution ??
+            edtNm.monthlyContribution ??
+            oldMember?.monthlyContribution ??
+            0,
+        ),
+      };
+
+      setMembers((prevMembers) =>
+        prevMembers.map((member) =>
+          String(member.id) === String(edtID) ? updatedMember : member,
+        ),
+      );
+
+      setLatestTransactions((prevTransactions) => [
+        {
+          occuredPeriod: new Date().toLocaleString("en-US", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          }),
+          memberName,
+          oldMemberName: oldMember?.memberName || "N/A",
+          transactionScheme: selectedSchemeName,
+          description: "Edited Member Details",
+          amount: "",
+          date: new Date().toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          joinedDate: oldMember?.joinedDate || "N/A",
+          method: "",
+        },
+        ...prevTransactions,
+      ]);
+
+      setIsEditMember(false);
+      toast.success("Updated Member", { className: "notifier_bg" });
+      return true;
+    } catch (error) {
+      console.error("Could not update member:", error);
+      toast.error(error.message || "Could not update member.");
+      return false;
+    }
   };
 
   const [totalSchemeYearlyContribution, setTotalSchemeYearlyContribution] =

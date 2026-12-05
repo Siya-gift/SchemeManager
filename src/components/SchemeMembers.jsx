@@ -78,6 +78,9 @@ function SchemeMembers({
   const [searchHistory, setSearchHistory] = useState("");
   const [txtListState, setTxtListState] = useState(false);
   const [editMember, setEditMember] = useState(null);
+  const [editMemberContribution, setEditMemberContribution] = useState(0);
+  const [isDeletingMember, setIsDeletingMember] = useState(false);
+  const [isUpdatingMember, setIsUpdatingMember] = useState(false);
   const [editSchemeName, setEditSchemeName] = useState(null);
   const [editSchemeAmount, setEditSchemeAmount] = useState(null);
   const [editSchemeStartingBal, setEditSchemeStartingBal] = useState(null);
@@ -207,24 +210,49 @@ function SchemeMembers({
     }
   };
 
-  const removeMember = () => {
-    setIsDeleteMember(false);
+  const removeMember = async () => {
     if (deleteTargetIndex === null) return;
-
-    const updatedMembers = members.filter(
-      (member) => member.id !== deleteTargetIndex,
-    );
-    setMembers(updatedMembers);
-    setDeleteTargetIndex(null);
-    toast.success("Deleted Member", { className: "notifier_bg" });
-
-    // ==================================================
-    // UPDATE LATEST TRANSACTIONS
-    // ==================================================
     const memberToDelete = members.find(
-      (member) => member.id === deleteTargetIndex,
+      (member) => String(member.id) === String(deleteTargetIndex),
     );
-    if (memberToDelete) {
+    if (!memberToDelete) return;
+
+    setIsDeletingMember(true);
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError || !user) {
+        toast.error("Sign in to delete members.");
+        return;
+      }
+
+      const { error: paymentError } = await supabase
+        .from("schemes_transactions")
+        .delete()
+        .eq("member_id", user.id)
+        .eq("trans_user_id", deleteTargetIndex);
+      if (paymentError) throw paymentError;
+
+      const { data: deletedMember, error: memberError } = await supabase
+        .from("Users")
+        .delete()
+        .eq("id", deleteTargetIndex)
+        .eq("member_id", user.id)
+        .select("id")
+        .maybeSingle();
+      if (memberError) throw memberError;
+      if (!deletedMember) {
+        toast.error("Member could not be deleted.");
+        return;
+      }
+
+      setMembers((prevMembers) =>
+        prevMembers.filter(
+          (member) => String(member.id) !== String(deleteTargetIndex),
+        ),
+      );
       setLatestTransactions((prevTransactions) => [
         {
           occuredPeriod: new Date().toLocaleString("en-US", {
@@ -247,6 +275,14 @@ function SchemeMembers({
         },
         ...prevTransactions,
       ]);
+      setIsDeleteMember(false);
+      setDeleteTargetIndex(null);
+      toast.success("Deleted Member", { className: "notifier_bg" });
+    } catch (error) {
+      console.error("Could not delete member:", error);
+      toast.error(error.message || "Could not delete member.");
+    } finally {
+      setIsDeletingMember(false);
     }
   };
 
@@ -268,11 +304,19 @@ function SchemeMembers({
   };
 
   const [editingId, setEditingId] = useState(null);
-  const editModal = (id, memberName) => {
+  const editModal = (member) => {
     setActiveMenuIdx(null);
     setIsEditMember(true);
-    setEditMember(memberName);
-    setEditingId(id);
+    setEditMember(member.memberName ?? member.user_name ?? "");
+    setEditMemberContribution(
+      Number(
+        member.scheme_Monthly_contribution ??
+          member.scheme_Monthly_contribution ??
+          member.monthlyContribution ??
+          0,
+      ) || 0,
+    );
+    setEditingId(member.id);
   };
 
   const editSchemeModal = (scheme) => {
@@ -392,6 +436,13 @@ function SchemeMembers({
       joinedDate: row.joined_date ?? row.joinedDate ?? "",
       schemeName: row.scheme_name ?? row.schemeName ?? "",
       totPaid: Number(row.tot_paid ?? row.totPaid ?? 0),
+      monthlyContribution:
+        Number(
+          row.scheme_Monthly_contribution ??
+            row.monthlyContribution ??
+            row.monthly_contribution ??
+            0,
+        ) || 0,
       transactions: Array.isArray(row.transactions) ? row.transactions : [],
     });
 
@@ -399,12 +450,14 @@ function SchemeMembers({
       const eventId = payload.new?.id ?? payload.old?.id;
 
       if (payload.eventType === "DELETE") {
-        return currentMembers.filter((member) => member.id !== eventId);
+        return currentMembers.filter(
+          (member) => String(member.id) !== String(eventId),
+        );
       }
 
       const updatedMember = normalizeMember(payload.new);
       const existingIndex = currentMembers.findIndex(
-        (member) => member.id === updatedMember.id,
+        (member) => String(member.id) === String(updatedMember.id),
       );
 
       if (existingIndex < 0) {
@@ -770,9 +823,7 @@ function SchemeMembers({
                             >
                               <p
                                 className="border-white-400 flex gap-2 align-center py-2"
-                                onClick={() =>
-                                  editModal(member.id, member.memberName)
-                                }
+                                onClick={() => editModal(member)}
                               >
                                 <i className="fa-regular fa-pen-to-square"></i>{" "}
                                 Edit
@@ -798,9 +849,7 @@ function SchemeMembers({
                         <td className="hidden md:block py-4 px-2 align-middle text-right">
                           <span
                             className="px-2 py-2 mr-2  transition-transform inline-block hover:-translate-y-1 cursor-pointer"
-                            onClick={() =>
-                              editModal(member.id, member.memberName)
-                            }
+                            onClick={() => editModal(member)}
                           >
                             <i className="fa-regular fa-pen-to-square"></i>
                           </span>
@@ -956,19 +1005,21 @@ function SchemeMembers({
             hover:bg-white/30"
                 onClick={() => {
                   setIsDeleteMember(false);
+                  setDeleteTargetIndex(null);
                 }}
               >
                 No
               </button>
-              <button
+              <SavingButton
                 className="w-full py-3 rounded-xl text-white mt-6 bg-red-500 cursor-pointer
             hover:bg-red-400"
+                loading={isDeletingMember}
                 onClick={() => {
                   removeMember();
                 }}
               >
                 Yes
-              </button>
+              </SavingButton>
             </div>
           </div>
         </div>
@@ -1102,22 +1153,33 @@ function SchemeMembers({
               <input
                 className="border-white mt-3 border rounded-xl p-3 w-full focus:border-white focus:outline-white text-white"
                 type="number"
-                placeholder="Default"
+                min="0"
+                step="0.01"
+                value={editMemberContribution}
+                onChange={(event) =>
+                  setEditMemberContribution(
+                    Math.max(0, Number(event.target.value) || 0),
+                  )
+                }
+                placeholder="0.00"
               />
             </div>
 
-            {/* Fixed the button to use editMemberId and pass both your state values */}
-            <button
+            <SavingButton
               className="w-full py-3 rounded-xl text-white mt-6 bg-white/40 cursor-pointer hover:bg-white/30"
-              onClick={() => {
-                if (!editingId) return;
-
-                // Call the fixed updateMember function
-                updateMember(editingId, { memberName: editMember });
+              loading={isUpdatingMember}
+              onClick={async () => {
+                if (editingId == null) return;
+                setIsUpdatingMember(true);
+                await updateMember(editingId, {
+                  memberName: editMember,
+                  monthlyContribution: editMemberContribution,
+                });
+                setIsUpdatingMember(false);
               }}
             >
               Save
-            </button>
+            </SavingButton>
           </div>
         </div>
       )}

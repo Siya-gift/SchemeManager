@@ -240,9 +240,9 @@ function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, ope
       </div>
 
       {/* Table */}
-      <div className="rounded-xl border border-gray-200 bg-white/85 shadow-sm mt-4 h-95 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+      <div className="rounded-xl border border-gray-200 bg-white/85 shadow-sm mt-4 h-150 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
         <table className="w-full border-collapse text-left text-sm text-gray-500">
-          <thead className="bg-gray-50 sticky top-0  shadow-[inset_0_-1px_0_rgba(0,0,0,0.05)]">
+          <thead className="bg-gray-50 sticky top-0  shadow-[inset_0_-1px_0_rgba(0,0,0,0.05)] z-999">
             <tr>
               <th scope="col" className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-gray-700">Member Name</th>
               <th scope="col" className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-gray-700">Expected So Far</th>
@@ -316,7 +316,7 @@ function Insights({ toggleState, toggleMobileState, formattedDate, dateMode, ope
           </tbody>
         </table>
       </div>
-      <div className='footer md:col-span-3 flex grow flex-col sm:flex-row justify-center items-center py-5 px-6 glass text-white mt-20'>
+      <div className='footer md:col-span-3 flex grow flex-col sm:flex-row justify-center items-center py-5 px-6 glass text-white mt-3'>
         <p>All rights reserved &copy; 2026 </p>
       </div>
 
