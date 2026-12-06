@@ -21,7 +21,7 @@ function SideBar({
   const [name, setName] = useState(null);
   const [userProfilePicture, setUserProfilePicture] = useState("");
   const [plan_clr, setPlanClr] = useState("");
-  const [planName, setPlanName] = useState("starter");
+  const [planName, setPlanName] = useState("premium");
   const sidebarRef = useRef(null);
 
   const getAuthUserAvatar = async (userParam) => {

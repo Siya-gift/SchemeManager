@@ -184,7 +184,7 @@ function System({ dashboardProps }) {
       <MobileNav isOpen={isOpen} toggleMenu={toggleMenu} setToggleState={setToggleState} settoggleMobileState={settoggleMobileState} overlayer={overlayer} setOverlayer={setOverlayer} selectedSchemeName={selectedSchemeName} />
       <div ref={tabContentRef} className='flex overflow-hidden'>
         <SideBar toggleState={toggleState} setToggleState={setToggleState} activeTab={activeTab} selectedSchemeName={selectedSchemeName} settoggleMobileState={settoggleMobileState}/>
-        <Profile toggleState={toggleState} toggleMobileState={toggleMobileState} setToggleState={setToggleState} settoggleMobileState={settoggleMobileState}/>
+        <Profile toggleState={toggleState} toggleMobileState={toggleMobileState} setToggleState={setToggleState} settoggleMobileState={settoggleMobileState} selectedSchemeName={selectedSchemeName} members={members} schemes={schemes}/>
         <Dashboard toggleState={toggleState} toggleMobileState={toggleMobileState} overlayer={overlayer}
           openCalender={openCalender} formattedDate={formattedDate} dateMode={dateMode} asOfDate={asOfDate}
           isProjectedDate={isProjectedDate} projectedContributions={projectedContributions}
