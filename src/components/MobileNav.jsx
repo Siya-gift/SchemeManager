@@ -196,7 +196,7 @@ function MobileNav({
           </SkeletonTheme>
 
           <img
-            className="absolute -bottom-2 left-0 w-12"
+            className="absolute -bottom-2 -left-2 w-14"
             src={dash_logo}
             alt="logo"
           />
